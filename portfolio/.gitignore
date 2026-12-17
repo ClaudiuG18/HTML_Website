@@ -1,0 +1,16 @@
+node_modules/
+private-files/
+data/
+backups/
+.env*
+*.db*
+*.pdf
+*.log
+
+.env
+*.pem
+*.key
+*.zip
+*.tar.gz
+uploads/
+*.sqlite*

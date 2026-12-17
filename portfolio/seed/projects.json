@@ -1,0 +1,99 @@
+[
+  {
+    "title": "Smart Thermostat",
+    "categories": "IoT, Web",
+    "tags": "ESP8266, Next.js, BME280",
+    "intro": "Control heating room by room from a web dashboard.",
+    "body": "<p>Each room has its own temperature and humidity sensor. I built a dashboard to set targets and calibrate sensors. The controller switches a relay only when the temperature crosses a configurable threshold, so small fluctuations won’t constantly toggle the heating.</p>",
+    "slug": "thermostat",
+    "images": [
+      "4.webp",
+      "1.webp",
+      "3.webp",
+      "2.webp",
+      "5.webp"
+    ],
+    "cover": "4.webp",
+    "featured": true,
+    "demo": "",
+    "github": "",
+    "titleDE": "Smartes Thermostat",
+    "introDE": "Die Heizung für jeden Raum über ein Web-Dashboard steuern.",
+    "bodyDE": "<p>Jeder Raum hat einen eigenen Temperatur- und Feuchtigkeitssensor. Im Dashboard stelle ich Sollwerte ein und kalibriere die Sensoren. Eine einstellbare Hysterese verhindert, dass das Relais bei jeder kleinen Schwankung schaltet.</p>"
+  },
+  {
+    "title": "Inventory App",
+    "categories": "Mobile",
+    "tags": "C#, .NET MAUI, Node.js",
+    "intro": "Find electronic components, track stock and add photos from a phone.",
+    "body": "<p>I wanted to check which parts I already had while working on a build. The mobile app lets me photograph components, update quantities and spot low stock. A Node.js API on Linux stores the inventory in PostgreSQL.</p>",
+    "slug": "inventory-app-maui",
+    "images": [
+      "9.webp",
+      "6.webp",
+      "7.webp",
+      "10.webp"
+    ],
+    "cover": "9.webp",
+    "featured": false,
+    "demo": "",
+    "github": "",
+    "titleDE": "Inventar-App",
+    "introDE": "Bauteile finden, Bestände prüfen und Fotos mit dem Smartphone aufnehmen.",
+    "bodyDE": "<p>Beim Basteln möchte ich schnell nachsehen, welche Teile ich noch habe. Mit meiner App fotografiere ich Bauteile, passe Mengen an und erkenne niedrige Bestände. Eine Node.js-API unter Linux speichert die Daten in PostgreSQL.</p>"
+  },
+  {
+    "title": "Intelligent Postbox",
+    "categories": "IoT",
+    "tags": "ESP32, TCRT5000, Wi-Fi",
+    "intro": "Get a Wi-Fi alert when a letter or parcel arrives.",
+    "body": "<p>I paired an infrared sensor with a reflective sensor to detect mail as it enters the box. An ESP microcontroller sends a notification over Wi-Fi so I can check for deliveries without walking outside.</p>",
+    "slug": "intelligent-postbox-system",
+    "images": [
+      "0.webp"
+    ],
+    "cover": "0.webp",
+    "featured": false,
+    "demo": "",
+    "github": "",
+    "titleDE": "Intelligenter Briefkasten",
+    "introDE": "Eine Nachricht per WLAN erhalten, sobald Post eintrifft.",
+    "bodyDE": "<p>Ein Infrarotsensor und ein Reflexionssensor erkennen eingeworfene Briefe und Pakete. Ein ESP-Mikrocontroller verschickt dann eine Benachrichtigung über WLAN.</p>"
+  },
+  {
+    "title": "Password Manager",
+    "categories": "Desktop",
+    "tags": "C#, WPF, SQLite",
+    "intro": "Manage multiple users’ credentials offline on Windows.",
+    "body": "<p>I built this desktop application to keep logins on the local machine. Users can register, sign in and manage their own entries. The application stores AES-encrypted passwords in SQLite.</p>",
+    "slug": "password-manager",
+    "images": [
+      "12.webp",
+      "13.webp",
+      "14.webp"
+    ],
+    "cover": "12.webp",
+    "featured": false,
+    "demo": "",
+    "github": "",
+    "titleDE": "Passwortmanager",
+    "introDE": "Anmeldedaten mehrerer Benutzer offline unter Windows verwalten.",
+    "bodyDE": "<p>Ich habe eine Desktopanwendung entwickelt, die Zugangsdaten lokal verwaltet. Benutzer können sich registrieren und eigene Einträge bearbeiten. Die Passwörter werden mit AES verschlüsselt in SQLite gespeichert.</p>"
+  },
+  {
+    "title": "Artikel Game",
+    "categories": "Web",
+    "tags": "JavaScript, HTML, CSS",
+    "intro": "Practise German articles with Romanian translations.",
+    "body": "<p>I made this short exercise to practise German vocabulary. Pick der, die or das for the noun on screen and use the Romanian translation to connect it to its meaning.</p>",
+    "slug": "grammar-game",
+    "images": [],
+    "cover": "",
+    "featured": false,
+    "demo": "/artikel.html",
+    "github": "",
+    "titleDE": "Artikelspiel",
+    "introDE": "Deutsche Artikel mit rumänischen Übersetzungen üben.",
+    "bodyDE": "<p>Zum Vokabellernen habe ich ein kleines Spiel entwickelt. Wähle zu jedem Substantiv den passenden Artikel. Die rumänische Übersetzung hilft dabei.</p>"
+  }
+]

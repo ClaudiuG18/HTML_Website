@@ -1,0 +1,394 @@
+const fs = require("node:fs"),
+  path = require("node:path"),
+  crypto = require("node:crypto"),
+  express = require("express"),
+  helmet = require("helmet"),
+  session = require("express-session"),
+  bcrypt = require("bcryptjs"),
+  sharp = require("sharp"),
+  multer = require("multer"),
+  { rateLimit } = require("express-rate-limit");
+const {
+  root,
+  uploads,
+  run,
+  one,
+  all,
+  get,
+  set,
+  tx,
+  check,
+  str,
+  link,
+  image,
+  save,
+} = require("./store");
+const render = require("./render");
+const app = express(),
+  prod = process.env.NODE_ENV === "production";
+if (!get("password")) throw Error("Rulează npm run setup înainte de pornire.");
+if (prod) app.set("trust proxy", "loopback");
+app.use(
+  helmet({
+    strictTransportSecurity: prod ? undefined : false,
+    contentSecurityPolicy: {
+      directives: {
+        "upgrade-insecure-requests": prod ? [] : null,
+        "img-src": ["'self'", "data:"],
+        "frame-ancestors": ["'self'"],
+        "form-action": ["'self'"],
+      },
+    },
+  }),
+);
+app.use(express.json({ limit: "2mb" }));
+app.use(express.static(path.join(__dirname, "public"), { index: false }));
+app.use(
+  "/admin",
+  (req, res, next) => {
+    res.set("Cache-Control", "no-store");
+    next();
+  },
+  express.static(path.join(__dirname, "admin")),
+);
+for (const file of ["quill.js", "quill.snow.css"])
+  app.get("/vendor/" + file, (_, res) =>
+    res.sendFile(path.join(__dirname, "node_modules/quill/dist", file)),
+  );
+class Sessions extends session.Store {
+  get(id, cb) {
+    try {
+      const r = one(
+        "SELECT data FROM sessions WHERE id=? AND expires>?",
+        id,
+        Date.now(),
+      );
+      const s = r ? JSON.parse(r.data) : null;
+      cb(null, valid(s) ? s : null);
+    } catch (e) {
+      cb(e);
+    }
+  }
+  set(id, s, cb) {
+    try {
+      if (!valid(s)) return cb();
+      run("DELETE FROM sessions WHERE expires<=?", Date.now());
+      run(
+        "INSERT OR REPLACE INTO sessions VALUES(?,?,?)",
+        id,
+        Math.min(s.until, s.last + 1800000),
+        JSON.stringify(s),
+      );
+      cb();
+    } catch (e) {
+      cb(e);
+    }
+  }
+  destroy(id, cb) {
+    try {
+      run("DELETE FROM sessions WHERE id=?", id);
+      cb();
+    } catch (e) {
+      cb(e);
+    }
+  }
+}
+app.use(
+  session({
+    name: prod ? "__Host-cg" : "cg.local",
+    secret: get("secret"),
+    store: new Sessions(),
+    resave: false,
+    saveUninitialized: false,
+    cookie: {
+      httpOnly: true,
+      secure: prod,
+      sameSite: "strict",
+      maxAge: 8 * 3600000,
+    },
+  }),
+);
+app.use("/api", (req, res, next) => {
+  res.set("Cache-Control", "no-store");
+  if (req.method !== "GET")
+    check(
+      req.get("X-Portfolio") === "cms" &&
+        (!req.get("Origin") ||
+          req.get("Origin") === req.protocol + "://" + req.get("host")),
+      "Origine neacceptată",
+      403,
+    );
+  next();
+});
+const { routes, valid, auth } = require("./security");
+routes(app);
+app.post("/api/logout", (req, res) =>
+  req.session.destroy(() => res.json({ ok: true })),
+);
+app.get("/api/state", (req, res) => {
+  const projects = all("SELECT * FROM projects ORDER BY ord,id").map((r) => ({
+    ...JSON.parse(r.draft || r.live),
+    id: r.id,
+    rev: r.rev,
+    published: !!r.live,
+    dirty: !!r.draft,
+  }));
+  const views = all(
+    "SELECT day,page,n FROM views WHERE day>=date('now','-29 days') ORDER BY day",
+  );
+  res.json({
+    settings: get("settings"),
+    projects,
+    views,
+    media: all("SELECT * FROM media ORDER BY rowid DESC"),
+  });
+});
+app.post("/api/project", (req, res) => res.json({ id: save(req.body) }));
+app.post("/api/order", (req, res) => {
+  const ids = req.body.ids;
+  check(
+    Array.isArray(ids) &&
+      ids.length === one("SELECT count(*) n FROM projects").n &&
+      new Set(ids).size === ids.length,
+    "Lista s-a schimbat.",
+  );
+  tx(() =>
+    ids.forEach((id, i) =>
+      check(
+        run("UPDATE projects SET ord=? WHERE id=?", i, id).changes,
+        "Proiect necunoscut",
+      ),
+    ),
+  );
+  res.json({ ok: true });
+});
+app.post("/api/unpublish", (req, res) => {
+  check(
+    run(
+      "UPDATE projects SET draft=coalesce(draft,live),live=NULL,rev=rev+1 WHERE id=? AND rev=?",
+      req.body.id,
+      req.body.rev,
+    ).changes,
+    "Reîncarcă lista.",
+    409,
+  );
+  res.json({ ok: true });
+});
+app.delete("/api/project/:id", (req, res) => {
+  check(
+    run(
+      "DELETE FROM projects WHERE id=? AND rev=?",
+      req.params.id,
+      req.body.rev,
+    ).changes,
+    "Reîncarcă lista.",
+    409,
+  );
+  res.json({ ok: true });
+});
+app.post("/api/settings", (req, res) => {
+  const s = get("settings"),
+    v = req.body;
+  for (const k of [
+    "name",
+    "email",
+    "intro",
+    "introDE",
+    "about",
+    "aboutDE",
+    "role",
+    "roleDE",
+    "skills",
+    "legal",
+    "privacy",
+  ])
+    if (k in v)
+      s[k] = str(v[k], k === "legal" || k === "privacy" ? 30000 : 5000);
+  if ("github" in v) s.github = link(v.github);
+  if (v.photo) s.photo = image(v.photo);
+  if (v.lang) s.lang = v.lang === "de" ? "de" : "en";
+  if ("stats" in v) s.stats = !!v.stats;
+  check(
+    s.name && /^[^\s@?&#]+@[^\s@?&#]+\.[^\s@?&#]+$/.test(s.email),
+    "Nume sau e-mail invalid.",
+  );
+  set("settings", s);
+  res.json({ ok: true });
+});
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 12 * 1024 * 1024, files: 1, fields: 1 },
+}).single("file");
+app.post("/api/media", upload, async (req, res) => {
+  check(req.file, "Selectează o imagine.");
+  let buf;
+  try {
+    const img = sharp(req.file.buffer, { limitInputPixels: 40000000 });
+    const m = await img.metadata();
+    if (!["jpeg", "png", "webp", "avif", "heif"].includes(m.format))
+      throw Error();
+    buf = await img
+      .rotate()
+      .resize({
+        width: 2000,
+        height: 2000,
+        fit: "inside",
+        withoutEnlargement: true,
+      })
+      .webp({ quality: 86 })
+      .toBuffer();
+  } catch {
+    check(
+      false,
+      "Imagine neacceptată. Folosește JPEG, PNG sau WebP sub 40 MP.",
+    );
+  }
+  const file = crypto.randomUUID() + ".webp",
+    label = Buffer.from(req.file.originalname, "latin1")
+      .toString("utf8")
+      .slice(0, 200);
+  fs.writeFileSync(path.join(uploads, file), buf);
+  run("INSERT INTO media VALUES(?,?)", file, label);
+  res.json({ file, label });
+});
+app.delete("/api/media/:file", (req, res) => {
+  const f = image(req.params.file);
+  check(
+    get("settings").photo !== f &&
+      !one(
+        "SELECT 1 FROM projects WHERE instr(live,?) OR instr(draft,?)",
+        '"' + f + '"',
+        '"' + f + '"',
+      ) &&
+      !one(
+        "SELECT 1 FROM projects WHERE instr(live,?) OR instr(draft,?)",
+        "/media/" + f,
+        "/media/" + f,
+      ),
+    "Imaginea este folosită într-un proiect sau profil.",
+    409,
+  );
+  run("DELETE FROM media WHERE file=?", f);
+  fs.rmSync(path.join(uploads, f), { force: true });
+  res.json({ ok: true });
+});
+app.post("/api/cv", upload, (req, res) => {
+  const b = req.file?.buffer;
+  check(
+    b &&
+      b.subarray(0, 5).toString() === "%PDF-" &&
+      b.subarray(-2048).includes("%%EOF"),
+    "Selectează un document PDF.",
+  );
+  fs.writeFileSync(path.join(root, "cv.tmp"), b);
+  fs.renameSync(path.join(root, "cv.tmp"), path.join(root, "cv.pdf"));
+  set("settings", { ...get("settings"), cv: true });
+  res.json({ ok: true });
+});
+app.delete("/api/cv", (_, res) => {
+  set("settings", { ...get("settings"), cv: false });
+  fs.rmSync(path.join(root, "cv.pdf"), { force: true });
+  res.json({ ok: true });
+});
+app.get("/cv.pdf", (_, res) => {
+  check(get("settings").cv, "CV indisponibil", 404);
+  res.set("Cache-Control", "no-store");
+  res.download(path.join(root, "cv.pdf"), "Claudiu-Ghise-CV.pdf");
+});
+app.get("/media/:file", (req, res) => {
+  const f = image(req.params.file);
+  res.set("Cache-Control", "private, no-store");
+  check(
+    valid(req.session) ||
+      get("settings").photo === f ||
+      one(
+        "SELECT 1 FROM projects WHERE instr(live,?) OR instr(live,?)",
+        '"' + f + '"',
+        "/media/" + f,
+      ),
+    "Imagine indisponibilă",
+    404,
+  );
+  res.sendFile(path.join(uploads, f));
+});
+app.get("/preview/:id", auth, (req, res) => {
+  const r = one("SELECT * FROM projects WHERE id=?", req.params.id);
+  check(r, "Proiect inexistent", 404);
+  res.set({ "Cache-Control": "no-store", "X-Robots-Tag": "noindex" });
+  res.send(
+    render(
+      get("settings"),
+      req.query.lang,
+      [],
+      JSON.parse(r.draft || r.live),
+      req.path,
+    ),
+  );
+});
+app.get(["/", "/projects/:slug", "/impressum", "/privacy"], (req, res) => {
+  const s = get("settings"),
+    list = all(
+      "SELECT live FROM projects WHERE live IS NOT NULL ORDER BY ord,id",
+    ).map((r) => JSON.parse(r.live));
+  const p = list.find((v) => v.slug === req.params.slug);
+  if (req.params.slug) check(p, "Project not found", 404);
+  const page = p ? p.slug : "/";
+  if (
+    s.stats &&
+    !valid(req.session) &&
+    req.method === "GET" &&
+    (p || req.path === "/") &&
+    !/bot|crawler|spider/i.test(req.get("user-agent") || "")
+  ) {
+    run(
+      "INSERT INTO views VALUES(date('now'),?,1) ON CONFLICT(day,page) DO UPDATE SET n=n+1",
+      page,
+    );
+    run("DELETE FROM views WHERE day<date('now','-29 days')");
+  }
+  res.send(render(s, req.query.lang, list, p, req.path));
+});
+app.get(
+  [
+    "/index.html",
+    "/HTML/projects.html",
+    "/HTML/impressum.html",
+    "/HTML/grammar_game.html",
+    "/HTML/:file",
+  ],
+  (req, res) => {
+    const target = {
+      "/index.html": "/",
+      "/HTML/projects.html": "/#projects",
+      "/HTML/impressum.html": "/impressum",
+      "/HTML/grammar_game.html": "/artikel.html",
+    }[req.path];
+    if (target) return res.redirect(target);
+    const slug = req.params.file.replace(/\.html$/, "").replaceAll("_", "-");
+    check(
+      one("SELECT 1 FROM projects WHERE slug=? AND live IS NOT NULL", slug),
+      "Not found",
+      404,
+    );
+    res.redirect("/projects/" + slug);
+  },
+);
+app.use((e, req, res, next) => {
+  if (res.headersSent) return next(e);
+  const status = e instanceof multer.MulterError ? 413 : e.status || 500;
+  if (status >= 500) console.error(e.message);
+  const error = e.visible
+    ? e.message
+    : status === 413
+      ? "Fișier prea mare sau cerere prea lungă."
+      : "Cererea nu a putut fi procesată.";
+  if (req.path.startsWith("/api/")) res.status(status).json({ error });
+  else res.status(status).type("text").send(error);
+});
+if (require.main === module)
+  app.listen(Number(process.env.PORT || 3080), "127.0.0.1", () =>
+    console.log(
+      "Portfolio http://127.0.0.1:" + (process.env.PORT || 3080) + "/admin/",
+    ),
+  );
+module.exports = app;

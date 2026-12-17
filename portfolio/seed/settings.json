@@ -1,0 +1,18 @@
+{
+  "name": "Portfolio",
+  "email": "contact@example.com",
+  "github": "",
+  "photo": "profile.jpg",
+  "lang": "en",
+  "stats": true,
+  "role": "Software & Hardware",
+  "roleDE": "Software und Hardware",
+  "intro": "Explore these projects in software and electronics.",
+  "introDE": "Projekte aus der Softwareentwicklung und Elektronik.",
+  "about": "Edit your profile in the administration panel.",
+  "aboutDE": "Bearbeite dein Profil im Administrationsbereich.",
+  "skills": "",
+  "legal": "",
+  "privacy": "",
+  "cv": false
+}

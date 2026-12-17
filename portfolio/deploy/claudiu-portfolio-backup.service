@@ -1,0 +1,15 @@
+[Unit]
+Description=Backup zilnic pentru portofoliul Claudiu Ghise
+[Service]
+Type=oneshot
+User=claudiu
+Group=claudiu
+WorkingDirectory=/opt/claudiu-portfolio
+Environment=DATA_DIR=/var/lib/claudiu-portfolio
+ExecStart=/home/claudiu/node24/node_modules/.bin/node /opt/claudiu-portfolio/backup.js --daily
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/lib/claudiu-portfolio
