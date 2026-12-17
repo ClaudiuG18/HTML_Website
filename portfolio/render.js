@@ -72,7 +72,7 @@ module.exports = function render(s, lang, projects, p, path, token) {
     const cats = [...new Set(projects.flatMap((a) => list(a.categories)))];
     return `<div class="hero"><div class="wrap"><div class="intro"><span class="hello">${t("Hello, I'm", "Hallo, ich bin")}</span>
  <h1>${e(s.name)}<b>.</b></h1><div class="role">${v(s, "role")}</div><p>${v(s, "intro")}</p>
- <div class="actions">${link("#projects", folder + t("View projects", "Projekte"), true)}${link(s.github, github + " GitHub")}</div></div>
+ <div class="actions">${link("#projects", folder + t("View projects", "Projekte"), true)}${link(s.github, github + " GitHub")}${s.cv ? link("/cv.pdf", cv) : ""}</div></div>
  <div class="art"><svg viewBox="-420 -250 840 500" aria-hidden="true" id="circuit"></svg><div class="portrait"><img src="/media/${e(s.photo)}" alt="${e(s.name)}"></div></div></div></div>
  <section id="projects" class="wrap"><div class="row"><h2>${t("My projects", "Meine Projekte")}<b>.</b></h2><div class="filters"><button data-filter="" aria-pressed="true">${t("All", "Alle")}</button>${cats.map((c) => `<button data-filter="${e(c)}" aria-pressed="false">${e(c)}</button>`).join("")}</div></div><div class="grid">${projects
    .sort((a, b) => Number(b.featured) - Number(a.featured))

@@ -504,6 +504,7 @@ function settings(about) {
     toast("Modificările sunt vizibile pe site.");
   };
   if (!about) return;
+  profileTools(form);
   $("#choose").onclick = () =>
     library((file) => {
       photo = file;

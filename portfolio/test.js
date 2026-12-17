@@ -179,6 +179,47 @@ test("CMS and public pages", async (t) => {
     await call("/api/project/" + id, { rev: 4 }, 200, "DELETE");
     await call("/api/media/" + file, {}, 200, "DELETE");
   });
+  await t.test(
+    "profile import, translations and optional hero CV",
+    async () => {
+      const { parseProfile } = require("./admin/profile");
+      const profile = {
+        role: "Engineering",
+        roleDE: "Entwicklung",
+        intro: "My work",
+        introDE: "Meine Arbeit",
+        about: "First\n\nSecond",
+        aboutDE: "Geräte & Tests",
+        skills: "C#, C++",
+      };
+      const parse = (data) => parseProfile(JSON.stringify(data));
+      assert.deepEqual(parse(profile), profile);
+      for (const invalid of [
+        null,
+        {},
+        { ...profile, email: "example" },
+        { ...profile, skills: [] },
+        { ...profile, role: "x".repeat(5001) },
+        { ...profile, roleDE: undefined },
+      ])
+        assert.throws(() => parse(invalid));
+      assert.match(await call("/admin/"), /profile\.js/);
+      await call("/admin/profile.js");
+      const saved = get("settings");
+      try {
+        await call("/api/settings", parse(profile));
+        assert.match(await call("/?lang=de"), /Geräte &amp; Tests/);
+        assert.match(await call("/?lang=en"), /My work/);
+        for (const cv of [true, false]) {
+          set("settings", { ...saved, cv });
+          const hero = (await call("/")).split('id="projects"')[0];
+          assert.equal(hero.includes('href="/cv.pdf"'), cv);
+        }
+      } finally {
+        set("settings", saved);
+      }
+    },
+  );
   await t.test("settings and media protection", async () => {
     await call("/api/settings", { stats: false, lang: "de" });
     assert.match(await call("/"), /Meine Projekte/);
