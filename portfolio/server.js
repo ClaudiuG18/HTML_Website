@@ -1,3 +1,4 @@
+const seo = require("./seo");
 const fs = require("node:fs"),
   path = require("node:path"),
   crypto = require("node:crypto"),
@@ -41,6 +42,21 @@ app.use(
     },
   }),
 );
+app.use(["/admin", "/preview", "/api", "/cv.pdf"], (_, res, next) => {
+  res.set("X-Robots-Tag", "noindex");
+  next();
+});
+app.get("/robots.txt", (_, res) =>
+  res
+    .type("text/plain")
+    .send("User-agent: *\nAllow: /\nSitemap: " + seo.origin + "/sitemap.xml\n"),
+);
+app.get("/sitemap.xml", (_, res) => {
+  const projects = all(
+    "SELECT live FROM projects WHERE live IS NOT NULL ORDER BY id",
+  ).map((row) => JSON.parse(row.live));
+  res.type("application/xml").send(seo.sitemap(get("settings"), projects));
+});
 app.use(express.json({ limit: "2mb" }));
 app.use(express.static(path.join(__dirname, "public"), { index: false }));
 app.use(
@@ -346,7 +362,16 @@ app.get(["/", "/projects/:slug", "/impressum", "/privacy"], (req, res) => {
     );
     run("DELETE FROM views WHERE day<date('now','-29 days')");
   }
-  res.send(render(s, req.query.lang, list, p, req.path));
+  res.send(
+    render(
+      s,
+      req.query.lang,
+      list,
+      p,
+      req.path,
+      req.path === "/" ? seo.verification(root) : "",
+    ),
+  );
 });
 app.get(
   [

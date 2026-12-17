@@ -67,6 +67,54 @@ test("CMS and public pages", async (t) => {
       );
     assert.equal(one("SELECT sum(n) n FROM views").n, 9);
   });
+  await t.test(
+    "SEO: canonical URLs, language pairs, markup and private routes",
+    async () => {
+      const origin = "https://www.claudiu-ghise.de";
+      const xml = await call("/sitemap.xml");
+      assert.equal(xml.match(/<loc>/g).length, 12);
+      assert.ok(
+        xml.includes("<loc>" + origin + "/projects/thermostat?lang=de</loc>"),
+      );
+      assert.doesNotMatch(xml, /preview|admin|cv\.pdf|impressum|private-files/);
+      assert.ok(
+        (await call("/robots.txt")).includes(
+          "Sitemap: " + origin + "/sitemap.xml",
+        ),
+      );
+      const token = "testVerificationCode_123456";
+      fs.writeFileSync(path.join(root, "google-verification.txt"), token);
+      const home = await call("/?lang=en&utm_source=example");
+      assert.ok(home.includes('rel="canonical" href="' + origin + '/"'));
+      assert.ok(
+        home.includes(
+          'name="google-site-verification" content="' + token + '"',
+        ),
+      );
+      const de = await call("/projects/thermostat?lang=de");
+      assert.ok(
+        de.includes('hreflang="en" href="' + origin + '/projects/thermostat"'),
+      );
+      assert.ok(
+        de.includes(
+          'rel="canonical" href="' + origin + '/projects/thermostat?lang=de"',
+        ),
+      );
+      assert.equal(
+        JSON.parse(de.split('application/ld+json">')[1].split("</script>")[0])
+          .inLanguage,
+        "de",
+      );
+      for (const route of ["/admin/", "/cv.pdf", "/api/state", "/preview/1"]) {
+        assert.equal(
+          (await fetch(url + route, { method: "HEAD" })).headers.get(
+            "x-robots-tag",
+          ),
+          "noindex",
+        );
+      }
+    },
+  );
   await t.test("session, origin and private routes", async () => {
     await call("/api/state", null, 401, "GET");
     await call("/private-files/cv.pdf", null, 404, "GET");
@@ -124,8 +172,10 @@ test("CMS and public pages", async (t) => {
     assert.doesNotMatch(await call("/projects/demo"), /Private update/);
     assert.match(await call("/preview/" + id), /Private update/);
     await call("/api/order", { ids: [id, 1, 2, 3, 4, 5] });
+    assert.ok((await call("/sitemap.xml")).includes("/projects/demo</loc>"));
     await call("/api/unpublish", { id, rev: 3 });
     await call("/projects/demo", null, 404, "GET", false);
+    assert.ok(!(await call("/sitemap.xml")).includes("/projects/demo"));
     await call("/api/project/" + id, { rev: 4 }, 200, "DELETE");
     await call("/api/media/" + file, {}, 200, "DELETE");
   });

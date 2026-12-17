@@ -1,3 +1,4 @@
+const { urlFor, metadata } = require("./seo");
 const [mail, menu, folder, github] = require("./icons.json");
 const e = (s) =>
   String(s ?? "")
@@ -17,13 +18,13 @@ const tags = (s) =>
     .map((t) => "<span>" + e(t) + "</span>")
     .join("") +
   "</div>";
-module.exports = function render(s, lang, projects, p, path) {
+module.exports = function render(s, lang, projects, p, path, token) {
   const de = (["de", "en"].includes(lang) ? lang : s.lang) === "de",
     l = de ? "de" : "en",
     t = (en, d) => (de ? d : en);
   const field = (obj, k) => (de && obj[k + "DE"]) || obj[k],
     v = (obj, k) => e(field(obj, k));
-  const home = "/?lang=" + l,
+  const home = urlFor(s, null, l),
     more = t("Projects", "Projekte"),
     about = t("About me", "Über mich"),
     cv = t("Download CV", "Lebenslauf"),
@@ -56,7 +57,7 @@ module.exports = function render(s, lang, projects, p, path) {
           ? "___ Haus<span>der die das</span>"
           : e(list(a.categories)[0] || "&lt;/&gt;");
     }
-    return `<a class="card" data-cats="${e(a.categories)}" href="/projects/${e(a.slug)}?lang=${l}"><div class="cover ${style}">${img}</div><div class="body">${a.featured ? "<small>" + t("Featured", "Empfohlen") + "</small>" : ""}<h3>${v(a, "title")}</h3><p>${v(a, "intro")}</p>${tags(a.tags)}</div></a>`;
+    return `<a class="card" data-cats="${e(a.categories)}" href="${e(urlFor(s, a, l))}"><div class="cover ${style}">${img}</div><div class="body">${a.featured ? "<small>" + t("Featured", "Empfohlen") + "</small>" : ""}<h3>${v(a, "title")}</h3><p>${v(a, "intro")}</p>${tags(a.tags)}</div></a>`;
   };
   function main() {
     if (heading)
@@ -79,10 +80,10 @@ module.exports = function render(s, lang, projects, p, path) {
    .join("")}</div></section>
  <section class="wrap" id="about"><h2>${about}<b>.</b></h2><div><p class="plain">${v(s, "about")}</p><h3>${t("Skills & tools", "Kenntnisse & Werkzeuge")}</h3>${tags(s.skills)}<div class="actions">${s.cv ? link("/cv.pdf", cv, true) : ""}${link("mailto:" + s.email, e(s.email))}</div></div></section>`;
   }
-  return `<!doctype html><html lang="${l}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${e(s.name)} | ${title}</title><meta name="description" content="${v(p || s, "intro")}"><link rel="stylesheet" href="/portfolio.css"><script src="/theme.js"></script></head>
+  return `<!doctype html><html lang="${l}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${heading || path.startsWith("/preview/") ? `<title>${title} | ${e(s.name)}</title><meta name="robots" content="noindex">` : metadata(s, p, l, e, token)}<link rel="stylesheet" href="/portfolio.css"><script src="/theme.js"></script></head>
  <body id="home"><header><div class="wrap"><a href="${home}" class="logo" aria-label="${e(s.name)}"><span>&lt;</span>CG<span>/&gt;</span></a>
  <nav id="nav"><a href="${home}#home">Home</a><a href="${home}#projects">${more}</a><a href="${home}#about">${about}</a></nav>
- <div class="actions"><a class="language" href="${e(path)}?lang=${t("de", "en")}" hreflang="${t("de", "en")}">${t("DE", "EN")}</a>
+ <div class="actions"><a class="language" href="${e(heading || path.startsWith("/preview/") ? path + "?lang=" + t("de", "en") : urlFor(s, p, t("de", "en")))}" hreflang="${t("de", "en")}">${t("DE", "EN")}</a>
  <button id="theme" aria-label="${t("Switch theme", "Farbschema wechseln")}">☼</button>
  <a class="btn" href="mailto:${e(s.email)}" aria-label="${contact}">${mail}<span>${contact}</span></a><button id="menu" aria-label="Menu" aria-expanded="false">${menu}</button></div></div></header>
  <main>${main()}</main><footer class="wrap"><span>© ${e(s.name)}</span>${s.privacy ? link("/privacy?lang=" + l, t("Privacy", "Datenschutz")) : ""}<a href="/impressum">Impressum</a></footer>
