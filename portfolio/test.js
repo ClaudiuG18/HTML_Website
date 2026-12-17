@@ -67,6 +67,20 @@ test("CMS and public pages", async (t) => {
       );
     assert.equal(one("SELECT sum(n) n FROM views").n, 9);
   });
+  await t.test("CG icons on public, game and CMS pages", async () => {
+    for (const route of ["/", "/?lang=de", "/artikel.html", "/admin/"]) {
+      const html = await call(route);
+      for (const icon of ["favicon.svg", "favicon.ico", "apple-touch-icon.png"])
+        assert.ok(html.includes('href="/' + icon + '"'));
+    }
+    for (const icon of ["favicon.svg", "favicon.ico", "apple-touch-icon.png"]) {
+      const response = await fetch(url + "/" + icon);
+      assert.equal(response.status, 200);
+      assert.match(response.headers.get("content-type"), /^image\//);
+      assert.deepEqual(Buffer.from(await response.arrayBuffer()),
+        fs.readFileSync(path.join(__dirname, "public", icon)));
+    }
+  });
   await t.test(
     "SEO: canonical URLs, language pairs, markup and private routes",
     async () => {
