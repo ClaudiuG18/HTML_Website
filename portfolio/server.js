@@ -388,14 +388,14 @@ app.get(
       "/HTML/impressum.html": "/impressum",
       "/HTML/grammar_game.html": "/artikel.html",
     }[req.path];
-    if (target) return res.redirect(target);
+    if (target) return res.redirect(301, target);
     const slug = req.params.file.replace(/\.html$/, "").replaceAll("_", "-");
     check(
       one("SELECT 1 FROM projects WHERE slug=? AND live IS NOT NULL", slug),
       "Not found",
       404,
     );
-    res.redirect("/projects/" + slug);
+    res.redirect(301, "/projects/" + slug);
   },
 );
 app.use((e, req, res, next) => {

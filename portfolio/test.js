@@ -67,6 +67,24 @@ test("CMS and public pages", async (t) => {
       );
     assert.equal(one("SELECT sum(n) n FROM views").n, 9);
   });
+  await t.test("legacy URLs redirect permanently to the expected destinations", async () => {
+    for (const [source, target] of [
+      ["/index.html", "/"],
+      ["/HTML/projects.html", "/#projects"],
+      ["/HTML/impressum.html", "/impressum"],
+      ["/HTML/grammar_game.html", "/artikel.html"],
+      ["/HTML/inventory_app_maui.html", "/projects/inventory-app-maui"],
+    ]) {
+      const response = await fetch(url + source, { redirect: "manual" });
+      assert.equal(response.status, 301, source);
+      assert.equal(response.headers.get("location"), target, source);
+    }
+    const missing = await fetch(url + "/HTML/unknown_project.html", {
+      redirect: "manual",
+    });
+    assert.equal(missing.status, 404);
+    assert.equal(missing.headers.get("location"), null);
+  });
   await t.test("CG icons on public, game and CMS pages", async () => {
     for (const route of ["/", "/?lang=de", "/artikel.html", "/admin/"]) {
       const html = await call(route);
