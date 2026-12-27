@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Run as the PM2 owner from a separate clone of portfolio-cms-v2.
+# Run as the PM2 owner from a separate clone of main.
 set -Eeuo pipefail
 umask 077
 app=/opt/claudiu-portfolio
 data=/var/lib/claudiu-portfolio
 name=claudiu-portfolio
 port=3080
-branch=portfolio-cms-v2
+branch=main
 export PATH="$HOME/node24/node_modules/.bin:$PATH"
 die(){ echo "$*" >&2; exit 1; }
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."

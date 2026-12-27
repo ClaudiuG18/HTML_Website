@@ -17,4 +17,4 @@ A clean installation loads the five example projects from seed. Add a CV through
 
 The application directory is /opt/claudiu-portfolio. Only deploy the contents of this portfolio directory. Keep DATA_DIR=/var/lib/claudiu-portfolio, NODE_ENV=production, PORT=3080 and the Node 24 interpreter configured in PM2. The systemd files in deploy schedule daily backups only. Keep an encrypted backup on a separate device.
 
-Creating or pushing this branch does not deploy changes. Do not initialize a new database or reset the existing account when updating the running instance.
+Creating or pushing a branch does not deploy changes. The deployment script expects a clean, synchronized main checkout; review and merge develop into main before the next deployment. Do not initialize a new database or reset the existing account when updating the running instance.
