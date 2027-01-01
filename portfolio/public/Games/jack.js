@@ -129,41 +129,10 @@ function openJack(){
   '<div>'+L('Câștig','Gewinn','Payout')+'<b id="jackWin"></b></div><div>'+betText+'<b id="stake"></b></div></div>'+
   '<div class="jackControls"><button id="less" aria-label="− '+betText+'">−</button>'+
   '<button id="more" aria-label="+ '+betText+'">+</button><button id="spin" class="primary"></button></div>'+
-  '<div id="jackActions" hidden><button class="primary" id="collectJack"></button><button id="halfJack"></button><button id="doubleJack"></button></div>'+
-  '<button id="jackAudio" type="button"></button><div id="jackAudioNote" role="status"></div></div>'
- const testSound=$('#jackAudio'),audioNote=$('#jackAudioNote')
- const soundButton=$('#sound'),toggleSound=soundButton.onclick
- function audioLabel(){
-  testSound.textContent=enabled?L('Testează sunetul','Ton testen','Test sound'):L('Pornește sunetul','Ton einschalten','Enable sound')
- }
- function checkAudio(){
-  audioLabel()
-  audioNote.textContent=enabled&&ctx?.state==='running'?'':L('Sunet indisponibil. Apasă din nou pentru a încerca.','Ton nicht verfügbar. Tippe erneut, um es noch einmal zu versuchen.','Sound unavailable. Tap again to retry.')
- }
- // Keep the shared mute setting. A test is a user gesture and never spends chips.
- function testClick(){
-  pulse(990,0,.24,.21)
-  pulse(1890,0,.14,.085)
-  pulse(1120,.28,.29,.2)
-  pulse(2000,.28,.16,.08)
- }
- soundButton.onclick=()=>{
-  toggleSound()
-  audioLabel()
-  audioNote.textContent=''
-  if(enabled){testClick();setTimeout(()=>{if(enabled)checkAudio()},400)}
- }
- testSound.onclick=()=>{
-  if(!enabled)toggleSound()
-  else unlock()
-  testClick()
-  setTimeout(checkAudio,400)
- }
- audioLabel()
+  '<div id="jackActions" hidden><button class="primary" id="collectJack"></button><button id="halfJack"></button><button id="doubleJack"></button></div></div>'
  function reelSound(reduced){
   if(!enabled)return
   unlock()
-  setTimeout(()=>{if(enabled)checkAudio();else audioLabel()},450)
   // Spring release followed by a slowing ratchet, scheduled on the audio clock.
   pulse(670,0,.14,.22)
   pulse(3200,.02,.15,.45,true)
