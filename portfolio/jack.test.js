@@ -149,3 +149,63 @@ test('a prize and SCATTER can coexist, and the bonus survives reload and red or 
  assert.equal(next.free,4)
  assert.equal(jackChoice(next,'collect').bank,1490)
 })
+
+const {jackWheel}=require('./public/Games/jack')
+test('wheel grants each of eight awards once after 15 paid spins, even at zero balance',()=>{
+ let s={...start,bank:150}
+ for(let i=1;i<=15;i++){
+  s=spinGrid(s,[1,2,3])
+  assert.equal(s.wheel,i===15)
+ }
+ assert.equal(s.bank,0)
+ assert.throws(()=>jackRound(s))
+ for(const [i,award] of [2,-3,5,10,-5,3,-10,20].entries()){
+  const won=jackWheel(JSON.parse(JSON.stringify(s)),()=>(i+.5)/8)
+  assert.equal(won.bank,Math.max(award,0)*10)
+  assert.equal(won.free,Math.max(0,-award))
+  assert.equal(won.progress,0)
+  assert.equal(won.risk,0)
+  assert.throws(()=>jackWheel(won))
+ }
+})
+test('respin keeps one or two entire reels, costs nothing and cannot repeat',()=>{
+ const s=spinGrid({...start,bank:10},[4,4,0])
+ assert.equal(s.respin,true)
+ assert.deepEqual(s.held,[0,1])
+ for(const held of [[],[1,1],[0,1,2],[3]])assert.throws(()=>jackRound({...s,held}))
+ const again=jackRound(s,()=>.5)
+ assert.equal(again.bank,0)
+ assert.equal(again.respin,false)
+ assert.equal(again.progress,1)
+ assert.deepEqual(again.pots,s.pots)
+ assert.deepEqual(again.grid.slice(0,2),s.grid.slice(0,2))
+ const single=jackRound({...s,held:[0]},()=>.5)
+ assert.deepEqual(single.grid[0],s.grid[0])
+ assert.notDeepEqual(single.grid[1],s.grid[1])
+ const fromFree=spinGrid({...start,free:2},[4,4,0])
+ assert.equal(jackRound(fromFree,()=>.5).free,1)
+})
+test('pending wheel waits for a respin and the red/black offer',()=>{
+ const s=spinGrid({...start,progress:14},[4,4,0])
+ assert.ok(s.wheel&&s.respin)
+ assert.throws(()=>jackWheel(s))
+ const next=jackRound(s,()=>.99)
+ assert.equal(next.risk,500)
+ assert.throws(()=>jackWheel(next))
+ const bonus=jackWheel(jackChoice(next,'collect'),()=>.01)
+ assert.equal(bonus.bank,1510)
+})
+test('local jackpots grow on paid spins, reset only the winning tier and remain safe from doubling',()=>{
+ const s=spinGrid(start,[1,2,3])
+ assert.deepEqual(s.pots,[1001,10002,100005])
+ assert.deepEqual(spinGrid({...s,free:1},[1,2,3]).pots,s.pots)
+ for(const [tier,overlays] of [{0:5},{0:5,3:5},{1:5,4:5,7:5}].entries()){
+  const result=spinGrid(s,[4,4,4],overlays)
+  const amounts=[1002,10004,100010]
+  assert.equal(result.potWin,amounts[tier])
+  amounts[tier]=[1000,10000,100000][tier]
+  assert.deepEqual(result.pots,amounts)
+  const lost=jackChoice(jackChoice(result,'double'),'red',()=>.9)
+  assert.equal(lost.bank,980+result.potWin)
+ }
+})
