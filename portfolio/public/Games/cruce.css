@@ -8,10 +8,27 @@ body:not(.cross) #cruce,.cross section,.cross footer{display:none}
 .cn{background:#032923ed;padding:7px 14px;border:1px solid #ffffff33;border-radius:18px;font:bold 15px Arial;color:#fff;white-space:nowrap}.cn.lit{border-color:var(--gold);box-shadow:0 0 16px #f4cb7655;color:var(--gold)}
 .crest{font:bold 26px Georgia;letter-spacing:5px;opacity:.65}.prompt{font:bold 21px Georgia}.choices,.rack{display:flex;gap:7px;justify-content:center;--card:var(--u)}
 .choices:empty,.rack:empty{display:none}.choices button{color:ivory;min-width:65px}.choices button:hover,.choices button:focus{color:var(--gold)}
-#cruce .uc{display:grid;position:relative;place-items:center;flex:none;width:var(--card);height:calc(var(--card)*1.45);padding:0;border:1px solid #fffae7;outline:1px solid #bd995e88;outline-offset:-5px;border-radius:8px;box-shadow:0 4px 8px #001c1a88;background:linear-gradient(130deg,#fffef2,#f8ebca);opacity:1;color:#422611;font:bold calc(var(--card)*.23) Georgia}
-#cruce .u0{color:#106640}#cruce .u2{color:#be2028}
+:is(#cruce,.trickBook) .uc{display:grid;position:relative;place-items:center;flex:none;width:var(--card);height:calc(var(--card)*1.45);padding:0;border:1px solid #fffae7;outline:1px solid #bd995e88;outline-offset:-5px;border-radius:8px;box-shadow:0 4px 8px #001c1a88;background:linear-gradient(130deg,#fffef2,#f8ebca);opacity:1;color:#422611;font:bold calc(var(--card)*.23) Georgia}
+:is(#cruce,.trickBook) .u0{color:#106640}:is(#cruce,.trickBook) .u2{color:#be2028}
 .uc svg{width:63%;height:64%}.uc b{position:absolute;top:6%;left:10%}.uc b:last-child{inset:auto 10% 6% auto;transform:rotate(180deg)}
 #cruce .playing .uc:disabled{opacity:.52}#cruce .uc:enabled:hover{transform:translateY(-6px)}
 @media(max-width:640px){
 #cruce{gap:7px;padding-top:10px}.cs{font-size:17px}.cs b{font-size:20px}.cn{padding:6px 7px;font-size:13px}#cruce small{font-size:9px}.cp1,.cp3{gap:2px}.arena{border-radius:50px;--card:min(13.5vw,8vh)}.choices,.rack{gap:3px}.choices button{font-size:13px;gap:1px;min-width:0;padding:0 8px;height:44px}.choices svg{width:17px;margin:0}.crest{font-size:18px}.prompt{font-size:18px}
 }
+#teamCards{height:34px;padding:0 14px;font-size:13px;border-radius:20px;color:#ffe1a1;background:#032b24}
+#teamCards b{color:#082c25;background:#f3d398;border-radius:16px;padding:2px 7px}
+#cruce .taking .lit,.trickBook .won span{background:#ffdf9a;color:#15372b}
+#cruce .taking .lit small{color:#315648}
+#cruce .taking .lit+.uc,.trickBook .won .uc{box-shadow:0 0 0 3px #ffd476,0 0 24px #f4bc4a99}
+.taking:after{content:'';position:absolute;bottom:2px;width:110px;height:3px;background:#ffe19c;animation:hold var(--hold) linear forwards}
+@keyframes hold{to{transform:scaleX(0)}}
+dialog.trickBook{width:min(94vw,460px);max-height:86svh;overflow:auto;padding:20px;--card:min(16vw,70px)}
+.trickBook p{margin:8px 0;color:#cee4d9}
+.trickBook .record{border-top:1px solid #e8c07344;padding:15px 0 6px}
+.trickBook .record>div{display:flex;align-items:center;justify-content:space-between;font-size:14px}
+.trickBook strong{color:var(--gold)}
+.trickBook .played{text-align:center}
+.trickBook .played span{display:block;font-size:13px;border-radius:14px;margin-top:8px}
+.trickBook .played button{margin-top:11px}
+.trickBook>button{position:sticky;bottom:0}
+@media(max-height:740px){#cruce{gap:5px}.arena{min-height:calc(var(--card)*3 + 120px)}}

@@ -7,7 +7,7 @@ function deal(reset=false){
  const deck=Array.from({length:24},(_,i)=>i)
  for(let i=23;i;i--){const j=Math.floor(Math.random()*(i+1));[deck[i],deck[j]]=[deck[j],deck[i]]}
  const first=reset?0:(q.first+1)%4
- q={first,turn:first,round:reset?1:q.round+1,score:reset?[0,0]:q.score,phase:'bid',bid:0,bids:[],trump:null,
+ q={tricks:reset?[]:(q.tricks||[]),first,turn:first,round:reset?1:q.round+1,score:reset?[0,0]:q.score,phase:'bid',bid:0,bids:[],trump:null,
  hands:[0,1,2,3].map(()=>deck.splice(0,4)),deck,table:[],raw:[0,0],note:''}
 }
 function pick(n){
@@ -41,7 +41,12 @@ function pick(n){
   q.turn=(q.turn+1)%4
   if(q.table.length===4){
    q.phase='take';q.turn=winner().id
-   q.raw[q.turn%2]+=sum(q.table.map(t=>t.c))
+   const points=sum(q.table.map(t=>t.c))
+   q.raw[q.turn%2]+=points
+   if(q.turn%2===0){
+    q.tricks??=[]
+    q.tricks.push({round:q.round,index:6-q.hands[0].length,winner:q.turn,points,cards:q.table.slice()})
+   }
   }
  }else if(q.phase==='take'){
   q.table=[];q.note=null
@@ -117,6 +122,48 @@ function step(n){
  pick(n);draw()
 }
 const ended=()=>['pass','end','over'].includes(q.phase)
+const HOLD_MS=4000
+const teamLabel=()=>L('Cărțile noastre','Unsere Stiche','Our tricks')
+function teamHistory(){
+ const tricks=q.tricks||[]
+ const current=tricks.filter(t=>t.round===q.round)
+ const total=current.reduce((n,t)=>n+t.points,0)
+ const heading=L('Mâna ','Runde ','Deal ')+q.round+' · '+total+L(' din cărți',' Kartenpunkte',' card points')
+ const list=tricks.slice().reverse().map(t=>{
+  const cards=t.cards.map(({id,c})=>'<div class="played'+(id===t.winner?' won':'')+'">'+card(c)+'<span>'+names[id]+'</span></div>').join('')
+  return '<div class="record"><div><strong>'+names[t.winner]+' · +'+t.points+'</strong><span>'+L('Mâna ','Runde ','Deal ')+t.round+' · '+L('Levată ','Stich ','Trick ')+t.index+'</span></div><div class="plays">'+cards+'</div></div>'
+ }).join('')
+ return '<p>'+heading+'</p>'+(current.length?'':'<p>'+L('Încă nu ați luat nicio levată în această mână.','Ihr habt in dieser Runde noch keinen Stich gewonnen.','Your team has not taken a trick in this deal yet.')+'</p>')+list
+}
+function showTeam(){
+ clearTimeout(clock)
+ const modal=$('dialog')
+ modal.classList.add('trickBook')
+ modal.onclose=()=>{
+  modal.classList.remove('trickBook')
+  modal.onclose=null
+  draw()
+ }
+ info(teamLabel(),teamHistory())
+ modal.scrollTop=0
+}
+function collect(){
+ const target=$('.arena .cp'+q.turn+' .cn').getBoundingClientRect()
+ const cards=[...document.querySelectorAll('.arena .uc')]
+ if(!cards.length||!cards[0].animate||matchMedia('(prefers-reduced-motion: reduce)').matches){step();return}
+ slide()
+ cards.forEach((card,i)=>{
+  const box=card.getBoundingClientRect()
+  const x=target.left+target.width/2-box.left-box.width/2
+  const y=target.top+target.height/2-box.top-box.height/2
+  card.animate([
+   {transform:'translate(0,0) scale(1)',opacity:1},
+   {transform:'translate('+x*.78+'px,'+y*.78+'px) rotate('+(i-1.5)*7+'deg) scale(.8)',opacity:1,offset:.72},
+   {transform:'translate('+x+'px,'+y+'px) scale(.24)',opacity:0}
+  ],{duration:690,delay:i*40,easing:'ease-in-out',fill:'forwards'})
+ })
+ clock=setTimeout(()=>step(),830)
+}
 function draw(){
  clearTimeout(clock)
  try{localStorage.onyxCruce=JSON.stringify(q)}catch{}
@@ -147,10 +194,12 @@ function draw(){
   return '<div class="cp cp'+i+'"><div class="cn '+(!done&&i===q.turn?'lit':'')+'">'+names[i]+(i===2?L(" · partener"," · Partner"," · partner"):'')+'<small>'+(q.trump===null?(bid===undefined?'…':bids[bid]):q.hands[i].length+L(" cărți"," Karten"," cards"))+'</small></div>'+(t?card(t.c):'')+'</div>'
  }
  $('#cruce').innerHTML=L("<div class=\"cs\"><span>Noi <b>","<div class=\"cs\"><span>Wir <b>","<div class=\"cs\"><span>Us <b>")+q.score[0]+'</b><small>'+q.raw[0]+L(" puncte</small></span><div>"," Punkte</small></span><div>"," points</small></span><div>")+(q.trump===null?'Cruce':icon(q.trump)+colors[q.trump])+'<small>'+(q.bid?names[q.caller]+' · '+q.bid+' ('+33*q.bid+L(" pct.)"," Pkt.)"," pts)"):L("Licitație","Reizen","Bidding"))+L("</small></div><span>Ei <b>","</small></div><span>Sie <b>","</small></div><span>Them <b>")+q.score[1]+'</b><small>'+q.raw[1]+L(" puncte</small></span></div>"," Punkte</small></span></div>"," points</small></span></div>")+
- '<div class="arena">'+[0,1,2,3].map(seat).join('')+(!q.table.length?'<div class="crest">CRUCE<small>ARDEAL</small></div>':'')+'</div>'+
+ '<button id="teamCards">'+teamLabel()+' <b>'+(q.tricks||[]).filter(t=>t.round===q.round).length+'</b></button>'+
+ '<div class="arena '+(q.phase==='take'?'taking':'')+'" style="--hold:'+HOLD_MS+'ms">'+[0,1,2,3].map(seat).join('')+(!q.table.length?'<div class="crest">CRUCE<small>ARDEAL</small></div>':'')+'</div>'+
  '<div class="prompt" role="status">'+message+'<small>'+(q.note?names[q.note.id]+L(" · anunț +"," · Ansage +"," · marriage +")+q.note.bonus:((q.phase==='bid'||q.phase==='choose')?'1 = 33 · 2 = 66 · 3 = 99':L("Mâna ","Hand ","Hand ")+q.round))+'</small></div>'+
  '<div class="choices" style="flex-wrap:wrap">'+buttons+'</div><div class="rack '+(active?'playing':'')+'">'+q.hands[0].slice().sort((a,b)=>a-b).map(c=>card(c,valid.includes(c))).join('')+'</div>'
- if(!done&&q.phase==='take')clock=setTimeout(()=>step(),1450)
+ $('#teamCards').onclick=showTeam
+ if(!done&&q.phase==='take')clock=setTimeout(collect,HOLD_MS)
  else if(!done&&!mine)clock=setTimeout(()=>step(robot()),720)
 }
 function signed(n){return n>=0?'+'+n:n}
