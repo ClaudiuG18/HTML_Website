@@ -77,7 +77,7 @@ app.post("/Games/Cruce/room", roomLimit, express.json({ limit: "36kb" }),
     }
   });
 app.use(express.json({ limit: "2mb" }));
-app.get(["/Games", "/Games/Blackjack", "/Games/Poker", "/Games/Cruce"], (req, res) => {
+app.get(["/Games", "/Games/Blackjack", "/Games/Poker", "/Games/Cruce", "/Games/Jack"], (req, res) => {
   const page = /^\/Games\/?$/i.test(req.path) ? "index.html" : "play.html";
   res.sendFile(path.join(__dirname, "public", "Games", page));
 });

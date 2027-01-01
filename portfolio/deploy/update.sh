@@ -37,9 +37,11 @@ games_health(){
  local url="http://127.0.0.1:$port"
  curl --max-time 4 -fsS "$url/" | grep -F 'href="/Games?' >/dev/null || return 1
  curl --max-time 4 -fsS "$url/Games" | grep -F 'lobby.js' >/dev/null || return 1
- for game in Blackjack Poker Cruce; do
+ for game in Blackjack Poker Cruce Jack; do
    curl --max-time 4 -fsS "$url/Games/$game" | grep -F 'room-client.js' >/dev/null || return 1
  done
+ curl --max-time 4 -fsS "$url/Games/jack.js" | grep -F 'function openJack' >/dev/null || return 1
+ curl --max-time 4 -fsS "$url/Games/jack.css" | grep -F '.jackReel' >/dev/null || return 1
  curl --max-time 4 -fsS "$url/Games/room-client.js" | grep -F 'pauseMatch' >/dev/null || return 1
  node - "$url/Games/Cruce/room" <<'NODE'
 const post=async data=>{
@@ -114,7 +116,7 @@ done
  cd "$stage"
  unset DATA_DIR NODE_ENV
  npm ci --include=optional --no-audit --no-fund
- node --test test.js cruce-rooms.test.js
+ node --test test.js cruce-rooms.test.js jack.test.js
  for f in public/Games/*.js; do node --check "$f"; done
 )
 printf '%s\n' "$rev" > "$stage/.git-release"

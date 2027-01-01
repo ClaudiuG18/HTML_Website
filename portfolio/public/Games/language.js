@@ -4,7 +4,7 @@ let remembered
 try{remembered=localStorage.gamesLanguage}catch{}
 const locale=validLang(params.get('lang'))||validLang(remembered)||validLang(params.get('from'))||validLang(navigator.language.slice(0,2))||'en'
 const L=(ro,de,en)=>({ro,de,en})[locale]
-const paths={bj:'Blackjack',holdem:'Poker',cruce:'Cruce'}
+const paths={bj:'Blackjack',holdem:'Poker',cruce:'Cruce',jack:'Jack'}
 const route=Object.keys(paths).find(k=>location.pathname.toLowerCase().split('/').includes(paths[k].toLowerCase()))||'bj'
 const gameURL=k=>'/Games/'+paths[k]+'?lang='+locale
 document.documentElement.lang=locale

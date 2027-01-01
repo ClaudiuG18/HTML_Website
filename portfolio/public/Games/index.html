@@ -4,11 +4,13 @@
 header,main{width:min(92%,1060px);margin:auto}header{display:flex;justify-content:space-between;align-items:center;padding:25px 0;border-bottom:1px solid #ffffff25}
 a{color:inherit;text-decoration:none}select{font:bold 15px Arial;color:#f6daa5;background:#0a372f;border:1px solid #d5c09077;border-radius:10px;padding:10px}
 main{padding:8vh 0}small{color:#eac98d;letter-spacing:5px;font:bold 17px Georgia}h1{font:clamp(38px,6vw,70px) Georgia;margin:12px 0 42px}
-nav{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}nav a{display:flex;flex-direction:column;border:1px solid #dfbe7d60;border-radius:23px;background:linear-gradient(155deg,#195046,#082c29);padding:30px;transition:transform .2s}
+nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px}nav a{display:flex;flex-direction:column;border:1px solid #dfbe7d60;border-radius:23px;background:linear-gradient(155deg,#195046,#082c29);padding:22px;transition:transform .2s}
 nav a:hover,nav a:focus-visible{transform:translateY(-5px);border-color:#eac98d}h2{font:29px Georgia;margin:24px 0 0}p{line-height:1.55;color:#c7ded6;margin-bottom:32px}
 strong{margin-top:auto;color:#f4cd8a}figure{display:flex;justify-content:center;align-items:center;margin:15px 0;height:130px}
 i{background:linear-gradient(140deg,ivory,#eadfc5);font:bold 24px Georgia;color:#122826;box-shadow:0 5px 12px #0005;border-radius:9px;padding:8px;width:80px;height:115px;transform:rotate(-12deg)}
 i+i{color:#bb3333;transform:rotate(11deg);margin-left:-17px}b{display:block;text-align:center;font-size:43px}i.leaf{color:#226440}i svg{width:46px;display:block;margin:auto}
+figure em{font:italic 900 46px Georgia;letter-spacing:5px;color:#b72133;text-shadow:1px 2px #f4ba61;background:linear-gradient(#bd955a,#fffbe9 30% 70%,#bc975d);padding:16px 10px 16px 6px;border:6px solid #142c29;outline:4px solid #dfa955;box-shadow:0 12px 24px #0006;white-space:nowrap;border-radius:12px}
+@media(min-width:801px) and (max-width:1000px){nav{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:800px){nav{grid-template-columns:1fr}main{padding:30px 0}h1{margin-bottom:20px}nav a{display:grid;grid-template-columns:105px 1fr;gap:8px;padding:18px}figure{grid-row:1/4;transform:scale(.62);margin:0}i{flex:none}p,h2{margin:0}h2{font-size:23px}p{font-size:14px}}
 </style></head>
 <body><header><a id="back" href="/">← Portfolio</a><select id="lang"><option value="de">Deutsch</option><option value="en">English</option><option value="ro">Română</option></select></header>
