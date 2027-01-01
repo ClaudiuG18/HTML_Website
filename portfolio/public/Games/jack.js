@@ -167,9 +167,21 @@ function openJack(){
   '<div class="jackControls"><button id="less" aria-label="− '+betText+'">−</button>'+
   '<button id="more" aria-label="+ '+betText+'">+</button><button id="spin" class="primary"></button></div>'+
   '<div id="jackActions" hidden><button class="primary" id="collectJack"></button><button id="halfJack"></button><button id="doubleJack"></button></div></div>'
- function reelSound(reduced){
+ function reelSound(reduced,freeSpin){
   if(!enabled)return
   unlock()
+  if(freeSpin){
+   // A bright glass strike and a sweeping wash of filtered noise.
+   pulse(1260,0,reduced ? .11 : .32,.17)
+   pulse(2840,.012,reduced ? .1 : .22,.075)
+   if(reduced)return
+   for(let i=0;i<16;i++){
+    const t=i*.087,swell=Math.sin(Math.PI*i/15)
+    pulse(1400+3400*swell,t,.22,.21+.16*swell,true)
+    pulse(1750+650*swell,t+.025,.115,.045)
+   }
+   return
+  }
   // Spring release followed by a slowing ratchet, scheduled on the audio clock.
   pulse(670,0,.14,.22)
   pulse(3200,.02,.15,.45,true)
@@ -179,7 +191,13 @@ function openJack(){
    pulse(810+Math.random()*120,t,.05,.115)
   }
  }
- function brake(){
+ function brake(freeSpin){
+  if(freeSpin){
+   pulse(1170,0,.26,.18)
+   pulse(2620,.004,.18,.085)
+   pulse(4400,0,.09,.26,true)
+   return
+  }
   pulse(540,0,.15,.24)
   pulse(1350,.006,.09,.16)
   pulse(3000,0,.13,.46,true)
@@ -427,7 +445,9 @@ function openJack(){
   $('#jackMessage').textContent='•••'
   $('#jackMessage').removeAttribute('aria-label')
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
-  reelSound(reduced)
+  // Read the pre-spin counter so the last free spin keeps the bonus sound.
+  const freeSpin=old.free>0&&!old.respin
+  reelSound(reduced,freeSpin)
   reels.forEach((el,i)=>{
    const ms=reduced?120:850+i*310
    const held=old.respin&&old.held.includes(i)
@@ -443,7 +463,7 @@ function openJack(){
    }
    setTimeout(()=>{
     el.innerHTML=stopped(i)
-    if(!held&&(!reduced||i===2))brake()
+    if(!held&&(!reduced||i===2))brake(freeSpin)
     if(i===2){
      busy=false;root.classList.remove('jackRunning');show()
      if(state.bonus){clink(.05);clink(.22);clink(.42)}
