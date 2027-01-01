@@ -57,3 +57,5 @@
  .jackMeters{padding-block:6px}
  .jackControls{margin-top:8px}
 }
+#jackAudio{margin:10px auto 0;height:40px;padding:0 15px;font-size:14px;color:#ffe1a0}
+#jackAudioNote:not(:empty){margin-top:8px;font-size:14px;color:#fff4d7}

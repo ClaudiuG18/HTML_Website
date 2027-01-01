@@ -47,7 +47,55 @@ function openJack(){
   '<div id="jackMessage" role="status"></div><div class="jackMeters"><div>'+balance+'<b id="jackBank"></b></div>'+
   '<div>'+L('Câștig','Gewinn','Payout')+'<b id="jackWin"></b></div></div>'+
   '<div class="jackControls"><button id="less" aria-label="− '+betText+'">−</button><div>'+betText+'<b id="stake"></b></div>'+
-  '<button id="more" aria-label="+ '+betText+'">+</button><button id="spin" class="primary"></button></div></div>'
+  '<button id="more" aria-label="+ '+betText+'">+</button><button id="spin" class="primary"></button></div>'+
+  '<button id="jackAudio" type="button"></button><div id="jackAudioNote" role="status"></div></div>'
+ const testSound=$('#jackAudio'),audioNote=$('#jackAudioNote')
+ const soundButton=$('#sound'),toggleSound=soundButton.onclick
+ function audioLabel(){
+  testSound.textContent=enabled?L('Testează sunetul','Ton testen','Test sound'):L('Pornește sunetul','Ton einschalten','Enable sound')
+ }
+ function checkAudio(){
+  audioLabel()
+  audioNote.textContent=enabled&&ctx?.state==='running'?'':L('Sunet indisponibil. Apasă din nou pentru a încerca.','Ton nicht verfügbar. Tippe erneut, um es noch einmal zu versuchen.','Sound unavailable. Tap again to retry.')
+ }
+ // Keep the shared mute setting. A test is a user gesture and never spends chips.
+ function testClick(){
+  pulse(990,0,.24,.21)
+  pulse(1890,0,.14,.085)
+  pulse(1120,.28,.29,.2)
+  pulse(2000,.28,.16,.08)
+ }
+ soundButton.onclick=()=>{
+  toggleSound()
+  audioLabel()
+  audioNote.textContent=''
+  if(enabled){testClick();setTimeout(()=>{if(enabled)checkAudio()},400)}
+ }
+ testSound.onclick=()=>{
+  if(!enabled)toggleSound()
+  else unlock()
+  testClick()
+  setTimeout(checkAudio,400)
+ }
+ audioLabel()
+ function reelSound(reduced){
+  if(!enabled)return
+  unlock()
+  setTimeout(()=>{if(enabled)checkAudio();else audioLabel()},450)
+  // Spring release followed by a slowing ratchet, scheduled on the audio clock.
+  pulse(670,0,.14,.22)
+  pulse(3200,.02,.15,.45,true)
+  if(reduced)return
+  for(let t=.06;t<1.46;t+=.045+.038*t*t){
+   pulse(2150+Math.random()*800,t,.055,.35,true)
+   pulse(810+Math.random()*120,t,.05,.115)
+  }
+ }
+ function brake(){
+  pulse(540,0,.15,.24)
+  pulse(1350,.006,.09,.16)
+  pulse(3000,0,.13,.46,true)
+ }
  const reels=[...root.querySelectorAll('.jackReel')]
  const save=()=>{try{localStorage.onyxJack=JSON.stringify(state)}catch{}}
  function controls(){
@@ -82,7 +130,6 @@ function openJack(){
   if(busy)return
   if(!state.bank){state=fresh();save();show();return}
   busy=true
-  unlock();clink(0)
   const old=state
   state=jackRound(old)
   // Commit once before animation so a reload cannot replay or cancel a bet.
@@ -94,6 +141,7 @@ function openJack(){
   $('#jackMessage').textContent='•••'
   $('#jackMessage').removeAttribute('aria-label')
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
+  reelSound(reduced)
   reels.forEach((el,i)=>{
    const count=9+i*3,ms=reduced?120:850+i*310
    if(!reduced){
@@ -103,10 +151,11 @@ function openJack(){
      {duration:ms,easing:'cubic-bezier(.36,.03,.32,1)',fill:'forwards'})
    }
    setTimeout(()=>{
-    el.innerHTML=icon(state.reels[i]);pulse(210,0,.065,.09)
+    el.innerHTML=icon(state.reels[i])
+    if(!reduced||i===2)brake()
     if(i===2){
      busy=false;root.classList.remove('jackRunning');show()
-     if(state.win){clink(.04);clink(.15);clink(.24)}
+     if(state.win){for(const t of [.09,.17,.27,.39]){clink(t);pulse(1620+Math.random()*230,t,.16,.13)}}
     }
    },ms)
   })
