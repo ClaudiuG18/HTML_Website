@@ -79,6 +79,24 @@ function collect(){
  })
  clock=setTimeout(()=>step(),830)
 }
+// The arena is rebuilt on every move. Continue the same animation across renders.
+let declarationKey='',declarationStart=0
+function declaration(){
+ if(!q.note||!q.table.length){declarationKey='';return ''}
+ const suit=color(q.table[0].c)
+ const key=[online,q.round,q.table[0].c,q.note.id,q.note.bonus].join('/')
+ if(key!==declarationKey){
+  declarationKey=key
+  declarationStart=Date.now()
+ }
+ const age=Math.max(0,Date.now()-declarationStart)
+ if(age>=2400)return ''
+ const name=names[q.note.id]
+ const label=L(q.note.id===0&&!online?' ai anunțat':' a anunțat',q.note.id===0&&!online?' sagst an':' sagt an',' declared')
+ return '<div class="declaration" aria-hidden="true" style="animation-delay:-'+age+'ms">'+
+  '<span>'+name+label+'</span><strong>+'+q.note.bonus+' '+L('puncte','Punkte','points')+'</strong>'+
+  '<small>'+icon(suit)+colors[suit]+'</small></div>'
+}
 function draw(){
  clearTimeout(clock)
  if(!online)try{localStorage.onyxCruce=JSON.stringify(q)}catch{}
@@ -115,7 +133,7 @@ function draw(){
  }
  $('#cruce').innerHTML=L("<div class=\"cs\"><span>Noi <b>","<div class=\"cs\"><span>Wir <b>","<div class=\"cs\"><span>Us <b>")+q.score[0]+'</b><small>'+q.raw[0]+L(" puncte</small></span><div>"," Punkte</small></span><div>"," points</small></span><div>")+(q.trump===null?'Cruce':icon(q.trump)+colors[q.trump])+'<small>'+(q.bid?names[q.caller]+' · '+q.bid+' ('+33*q.bid+L(" pct.)"," Pkt.)"," pts)"):L("Licitație","Reizen","Bidding"))+L("</small></div><span>Ei <b>","</small></div><span>Sie <b>","</small></div><span>Them <b>")+q.score[1]+'</b><small>'+q.raw[1]+L(" puncte</small></span></div>"," Punkte</small></span></div>"," points</small></span></div>")+
  '<button id="teamCards">'+teamLabel()+' <b>'+(q.tricks||[]).filter(t=>t.round===q.round).length+'</b></button>'+
- '<div class="arena '+(!paused&&q.phase==='take'?'taking':'')+'" style="--hold:'+HOLD_MS+'ms">'+(q.phase==='over'?resultBanner():[0,1,2,3].map(seat).join('')+(!q.table.length?'<div class="crest">CRUCE<small>ARDEAL</small></div>':''))+'</div>'+
+ '<div class="arena '+(!paused&&q.phase==='take'?'taking':'')+'" style="--hold:'+HOLD_MS+'ms">'+(q.phase==='over'?resultBanner():[0,1,2,3].map(seat).join('')+(!q.table.length?'<div class="crest">CRUCE<small>ARDEAL</small></div>':''))+declaration()+'</div>'+
  '<div class="prompt" role="status">'+message+'<small>'+(q.note?names[q.note.id]+L(" · anunț +"," · Ansage +"," · marriage +")+q.note.bonus:((q.phase==='bid'||q.phase==='choose')?'1 = 33 · 2 = 66 · 3 = 99':L("Mâna ","Hand ","Hand ")+q.round))+'</small></div>'+
  '<div class="choices" style="flex-wrap:wrap">'+buttons+'</div><div class="rack '+(active?'playing':'')+'">'+q.hands[0].slice().sort((a,b)=>a-b).map(c=>card(c,valid.includes(c))).join('')+'</div>'
  $('#teamCards').onclick=showTeam

@@ -139,7 +139,85 @@ const rooms=(()=>{
   const el=$('#roomNote')
   if(el)el.textContent=message
  }
+ // Keep the composer outside the table so a sync cannot erase a draft.
+ let panel,after=0,unread=0
+ const chatLabel=L('Chat','Chat','Chat')
+ const chatButton=()=>btn('toggleChat',chatLabel+(unread?' ('+unread+')':''))
+ function resetChat(){
+  panel?.remove()
+  panel=null;after=unread=0
+ }
+ function receive(messages){
+  if(!messages?.length)return
+  const log=panel?.querySelector('[role=log]')
+  const follow=log&&log.scrollHeight-log.scrollTop-log.clientHeight<30
+  for(const m of messages){
+   if(m.id<=after)continue
+   after=m.id
+   if(!log)continue
+   const row=document.createElement('div'),author=document.createElement('b')
+   author.textContent=m.name
+   const mine=m.name===view?.seats[view.me]?.name
+   if(mine)row.className='own'
+   row.append(author,document.createTextNode(m.text))
+   log.append(row)
+   if(log.childElementCount>50)log.firstElementChild.remove()
+   if(panel.hidden&&!mine)unread++
+  }
+  if(log&&follow)log.scrollTop=log.scrollHeight
+  const button=$('#toggleChat')
+  if(button)button.textContent=chatLabel+(unread?' ('+unread+')':'')
+ }
+ function bindChat(){
+  if(!panel){
+   const box=panel=document.createElement('aside')
+   box.id='roomChat';box.hidden=true
+   box.setAttribute('aria-label',chatLabel)
+   box.innerHTML='<div class="chatTop"><strong>'+L('Chatul camerei','Raumchat','Room chat')+'</strong>'+
+    btn('closeChat',L('Închide','Schließen','Close'))+'</div>'+
+    '<div role="log" aria-live="polite"></div><div role="status"></div>'+
+    '<form><input maxlength="240" required autocomplete="off" aria-label="'+L('Mesaj','Nachricht','Message')+
+    '" placeholder="'+L('Mesaj pentru toți…','Nachricht an alle…','Message everyone…')+'">'+
+    '<button class="primary">'+L('Trimite','Senden','Send')+'</button></form>'
+   document.body.append(box)
+   const input=box.querySelector('input'),status=box.querySelector('[role=status]'),form=box.querySelector('form')
+   const close=()=>{box.hidden=true;$('#toggleChat')?.focus()}
+   $('#closeChat').onclick=close
+   box.onkeydown=e=>{if(e.key==='Escape')close()}
+   form.onsubmit=async e=>{
+    e.preventDefault()
+    const text=input.value.trim(),button=form.querySelector('button')
+    if(!text||button.disabled||!session)return
+    button.disabled=true;status.textContent=''
+    const request=new AbortController(),timeout=setTimeout(()=>request.abort(),8000)
+    try{
+     const response=await fetch('/Games/Cruce/room',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({...session,op:'chat',after,text}),signal:request.signal})
+     const result=await response.json()
+     if(panel!==box)return
+     if(!response.ok){
+      status.textContent=result.error==='slow'?L('Așteaptă o secundă.','Warte eine Sekunde.','Wait a second.'):errors[result.error]||errors.network
+      return
+     }
+     if(input.value.trim()===text)input.value=''
+     receive(result.messages)
+     const log=box.querySelector('[role=log]')
+     log.scrollTop=log.scrollHeight
+    }catch{status.textContent=errors.network}
+    finally{clearTimeout(timeout);button.disabled=false}
+   }
+  }
+  $('#toggleChat').onclick=()=>{
+   panel.hidden=!panel.hidden
+   if(panel.hidden)return
+   unread=0;$('#toggleChat').textContent=chatLabel
+   const log=panel.querySelector('[role=log]')
+   log.scrollTop=log.scrollHeight
+   panel.querySelector('input').focus()
+  }
+ }
  function setup(code=''){
+  resetChat()
   if(ticker)clearInterval(ticker)
   draft=null
   cruce.pause()
@@ -179,7 +257,7 @@ const rooms=(()=>{
    lobby().hidden=true;lobby().innerHTML=''
    bar().hidden=false
    document.body.classList.remove('inLobby')
-   bar().innerHTML='<b>'+roomWord+' · '+v.code+'</b><span role="status" id="roomNote"></span>'+btn('editPhoto',photoLabel)+breakControls(v)+btn('exitRoom',quit)
+   bar().innerHTML='<b>'+roomWord+' · '+v.code+'</b><span role="status" id="roomNote"></span>'+btn('editPhoto',photoLabel)+chatButton()+breakControls(v)+btn('exitRoom',quit)
    bindBreak(v)
    cruce.remote(v.game,[0,1,2,3].map(k=>seatName(v,(v.me+k)%4)),host,[0,1,2,3].map(k=>portrait(v,(v.me+k)%4)),!!v.pause)
   }else{
@@ -187,7 +265,7 @@ const rooms=(()=>{
    document.body.classList.add('inLobby')
    lobby().innerHTML='<div class="roomPanel"><small>'+roomWord+' · '+count+'/4</small>'+
     btn('copyCode','<strong>'+v.code+'</strong> · '+L('Copiază codul','Code kopieren','Copy code'),'primary')+
-    btn('editPhoto',photoLabel)+btn('shareRoom',L('Copiază linkul de invitație','Einladungslink kopieren','Copy invite link'))+
+    chatButton()+btn('editPhoto',photoLabel)+btn('shareRoom',L('Copiază linkul de invitație','Einladungslink kopieren','Copy invite link'))+
     '<input id="invite" readonly hidden><h3>'+L('Echipa ta','Dein Team','Your team')+'</h3>'+team(v,v.me)+
     '<h3>'+L('Adversari','Gegner','Opponents')+'</h3>'+team(v,(v.me+1)%4)+
     '<p role="status" id="roomNote"></p>'+
@@ -217,6 +295,7 @@ const rooms=(()=>{
    }
   }
   $('#editPhoto').onclick=editPhoto
+  bindChat()
   $('#exitRoom').onclick=()=>{if(!v.game||confirm(L('Părăsești partida? Un NPC îți va lua locul.','Spiel verlassen? Ein Bot übernimmt deinen Platz.','Leave the game? A bot will take your seat.')))send('leave')}
  }
  async function send(op,data={}){
@@ -228,7 +307,7 @@ const rooms=(()=>{
   busy=op
   const limit=setTimeout(()=>request.abort(),8000)
   try{
-   const response=await fetch('/Games/Cruce/room',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,...session,rev:view?.rev,known:[...photos.keys()],...data}),signal:request.signal})
+   const response=await fetch('/Games/Cruce/room',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,...session,after,rev:view?.rev,known:[...photos.keys()],...data}),signal:request.signal})
    const result=await response.json()
    if(controller!==request)return
    if(!response.ok){
@@ -245,6 +324,7 @@ const rooms=(()=>{
    if(result.same&&result.remaining)deadline=Date.now()+result.remaining
    if(!result.same){show(result);view=result;draft=null}
    else if($('#roomNote')?.textContent===errors.network)notice('')
+   receive(result.messages)
   }catch{
    if(controller===request){
     view=null

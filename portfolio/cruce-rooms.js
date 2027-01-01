@@ -40,7 +40,7 @@ function createService(file,clock=Date.now){
  function transact(body){
   const now=clock(),{op,token,rev,n}=body
   let code=body.code,room,me,dirty=false,issued
-  requireRoom(['create','join','sync','start','switch','play','leave','pause','resume','avatar'].includes(op),'invalid')
+  requireRoom(['create','join','sync','start','switch','play','leave','pause','resume','avatar','chat'].includes(op),'invalid')
   if(op==='create'){
    db.prepare('DELETE FROM rooms WHERE expires<=?').run(now)
    requireRoom(db.prepare('SELECT count(*) AS n FROM rooms').get().n<MAX_ROOMS,'busy')
@@ -98,6 +98,17 @@ function createService(file,clock=Date.now){
    room.host=seats.findIndex(s=>isActive(s,activeTime))
    touch()
   }
+  // Chat has an independent cursor. A message must never invalidate a card play.
+  if(op==='chat'){
+   const sender=seats[me]
+   const text=typeof body.text==='string'?body.text.replace(/[\x00-\x1f\x7f]/g,' ').trim():''
+   requireRoom(text.length>0&&text.length<=240,'message')
+   requireRoom(sender.lastChat==null||now-sender.lastChat>=1000,'slow')
+   sender.lastChat=now
+   room.chat??=[]
+   room.chat.push({id:(room.chat.at(-1)?.id??0)+1,name:sender.name,text})
+   if(room.chat.length>50)room.chat.shift()
+  }
   let photo
   if(op==='avatar'||((op==='create'||op==='join')&&body.avatar)){
    photo=body.avatar
@@ -148,8 +159,12 @@ function createService(file,clock=Date.now){
   else if(dirty)save.run(code,now+LIFETIME,JSON.stringify(room))
   if(photo)db.prepare('INSERT INTO photos VALUES(?,?,?)').run(seats[me].photo,code,photo)
   if(op==='leave')return {left:true}
-  if(op==='sync'&&room.rev===rev)return {same:true,remaining:room.pause?room.pause.until-now:0}
-  const out=snapshot(room,me,now)
+  const after=Number.isSafeInteger(body.after)?body.after:0
+  const messages=room.chat?.filter(m=>m.id>after)
+  const chat=messages?.length?{messages}:{}
+  if(op==='chat')return chat
+  if(op==='sync'&&room.rev===rev)return {same:true,remaining:room.pause?room.pause.until-now:0,...chat}
+  const out={...snapshot(room,me,now),...chat}
   for(const s of out.seats){
    if(s?.photo&&!(Array.isArray(body.known)&&body.known.includes(s.photo))){
     s.image=db.prepare('SELECT data FROM photos WHERE code=? AND id=?').get(code,s.photo)?.data
