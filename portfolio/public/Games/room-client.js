@@ -27,25 +27,28 @@ const rooms=(()=>{
  }
  async function thumbnail(file){
   if(!file||file.size>25*1024*1024||file.type==='image/svg+xml')throw Error()
-  const src=URL.createObjectURL(file)
-  try{
-   const img=new Image()
-   img.src=src
-   await img.decode()
-   const w=img.naturalWidth,h=img.naturalHeight,size=Math.min(w,h)
-   if(!size)throw Error()
-   const canvas=document.createElement('canvas')
-   canvas.width=canvas.height=144
-   const context=canvas.getContext('2d')
-   context.fillStyle='#153c37'
-   context.fillRect(0,0,144,144)
-   context.drawImage(img,(w-size)/2,(h-size)/2,size,size,0,0,144,144)
-   for(const quality of [.86,.7,.5]){
-    const jpg=canvas.toDataURL('image/jpeg',quality)
-    if(jpg.startsWith('data:image/jpeg;base64,')&&jpg.length<=32768)return jpg
-   }
-   throw Error()
-  }finally{URL.revokeObjectURL(src)}
+  // The site's image policy allows data: previews but blocks blob: URLs.
+  const img=new Image()
+  img.src=await new Promise((resolve,reject)=>{
+   const reader=new FileReader()
+   reader.onload=()=>resolve(reader.result)
+   reader.onerror=reader.onabort=()=>reject(Error())
+   reader.readAsDataURL(file)
+  })
+  await img.decode()
+  const w=img.naturalWidth,h=img.naturalHeight,size=Math.min(w,h)
+  if(!size)throw Error()
+  const canvas=document.createElement('canvas')
+  canvas.width=canvas.height=144
+  const context=canvas.getContext('2d')
+  context.fillStyle='#153c37'
+  context.fillRect(0,0,144,144)
+  context.drawImage(img,(w-size)/2,(h-size)/2,size,size,0,0,144,144)
+  for(const quality of [.86,.7,.5]){
+   const jpg=canvas.toDataURL('image/jpeg',quality)
+   if(jpg.startsWith('data:image/jpeg;base64,')&&jpg.length<=32768)return jpg
+  }
+  throw Error()
  }
  function editPhoto(){
   const modal=document.createElement('dialog')
@@ -182,18 +185,31 @@ const rooms=(()=>{
   }else{
    cruce.pause();bar().hidden=true;lobby().hidden=false
    document.body.classList.add('inLobby')
-   lobby().innerHTML='<div class="roomPanel"><small>'+roomWord+' · '+count+'/4</small><h2>'+v.code+'</h2>'+
-    btn('editPhoto',photoLabel)+btn('shareRoom',L('Copiază invitația','Einladungslink kopieren','Copy invite link'))+
+   lobby().innerHTML='<div class="roomPanel"><small>'+roomWord+' · '+count+'/4</small>'+
+    btn('copyCode','<strong>'+v.code+'</strong> · '+L('Copiază codul','Code kopieren','Copy code'),'primary')+
+    btn('editPhoto',photoLabel)+btn('shareRoom',L('Copiază linkul de invitație','Einladungslink kopieren','Copy invite link'))+
     '<input id="invite" readonly hidden><h3>'+L('Echipa ta','Dein Team','Your team')+'</h3>'+team(v,v.me)+
     '<h3>'+L('Adversari','Gegner','Opponents')+'</h3>'+team(v,(v.me+1)%4)+
     '<p role="status" id="roomNote"></p>'+
     (host?btn('beginRoom',L('Începe partida','Spiel starten','Start game')+(count<4?' · '+(4-count)+' NPC':''),'primary'):'<p>'+L('Așteptăm gazda…','Warten auf den Host…','Waiting for host…')+'</p>')+
     (host&&count<2?'<p>'+errors.friends+'</p>':'')+btn('exitRoom',quit)+'</div>'
-   $('#shareRoom').onclick=async()=>{
-    const link=roomURL(v.code).href
-    try{await navigator.clipboard.writeText(link);notice(L('Link copiat','Link kopiert','Link copied'))}
-    catch{const input=$('#invite');input.hidden=false;input.value=link;input.select()}
+   const copy=async(value,message)=>{
+    const input=$('#invite')
+    input.hidden=true
+    try{
+     await navigator.clipboard.writeText(value)
+     notice(message)
+    }catch{
+     input.value=value
+     input.hidden=false
+     input.focus()
+     input.select()
+     input.setSelectionRange(0,value.length)
+     notice(L('Copiază manual textul selectat.','Markierten Text manuell kopieren.','Copy the selected text manually.'))
+    }
    }
+   $('#copyCode').onclick=()=>copy(v.code,L('Cod copiat','Code kopiert','Code copied'))
+   $('#shareRoom').onclick=()=>copy(roomURL(v.code).href,L('Link copiat','Link kopiert','Link copied'))
    if(host){
     $('#beginRoom').disabled=count<2
     $('#beginRoom').onclick=()=>{unlock();send('start')}
