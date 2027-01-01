@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Run as the PM2 owner from a separate clone of portfolio-cms-v2.
+# Run as the PM2 owner from a separate clone of feature/games.
 set -Eeuo pipefail
 umask 077
 app=/opt/claudiu-portfolio
 data=/var/lib/claudiu-portfolio
 name=claudiu-portfolio
 port=3080
-branch=portfolio-cms-v2
+branch=feature/games
 export PATH="$HOME/node24/node_modules/.bin:$PATH"
 die(){ echo "$*" >&2; exit 1; }
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
@@ -33,6 +33,31 @@ health(){
  curl --max-time 4 -fsS "$url/admin/" | grep -F 'security-ui.js' >/dev/null &&
  [[ $(curl --max-time 4 -s -o /dev/null -w '%{http_code}' "$url/api/state") == 401 ]]
 }
+games_health(){
+ local url="http://127.0.0.1:$port"
+ curl --max-time 4 -fsS "$url/" | grep -F 'href="/Games?' >/dev/null || return 1
+ curl --max-time 4 -fsS "$url/Games" | grep -F 'lobby.js' >/dev/null || return 1
+ for game in Blackjack Poker Cruce; do
+   curl --max-time 4 -fsS "$url/Games/$game" | grep -F 'room-client.js' >/dev/null || return 1
+ done
+ curl --max-time 4 -fsS "$url/Games/room-client.js" | grep -F 'pauseMatch' >/dev/null || return 1
+ node - "$url/Games/Cruce/room" <<'NODE'
+const post=async data=>{
+ const response=await fetch(process.argv[2],{
+  method:"POST",headers:{"Content-Type":"application/json"},
+  body:JSON.stringify(data),signal:AbortSignal.timeout(4000)
+ })
+ if(!response.ok)throw Error("HTTP "+response.status)
+ return response.json()
+}
+;(async()=>{
+ const {code,token}=await post({op:"create",name:"DeployCheck"})
+ if(!code||!token)throw Error("Camera de test nu a pornit")
+ const result=await post({op:"leave",code,token})
+ if(!result.left)throw Error("Camera de test nu s-a închis")
+})().catch(err=>{console.error(err.message);process.exitCode=1})
+NODE
+}
 ready(){
  for i in {1..15}; do
    sleep 1
@@ -42,7 +67,13 @@ ready(){
 }
 health || die 'Verificarea inițială a eșuat. Aplicația nu a fost modificată.'
 if [[ -f "$app/.git-release" && $(cat "$app/.git-release") == "$rev" ]]; then
+ games_health || die 'Verificarea Games a eșuat pentru versiunea deja instalată.'
  echo "Versiune instalată deja: $rev"; exit 0
+fi
+if [[ -f "$app/.git-release" ]]; then
+ installed=$(cat "$app/.git-release")
+ [[ $installed =~ ^[0-9a-f]{40}$ ]] && git merge-base --is-ancestor "$installed" "$rev" ||
+   die 'Versiunea instalată nu este un strămoș al versiunii propuse. Verifică istoricul Git.'
 fi
 stage=$(mktemp -d "$app/stage.XXXXXXXX")
 old=$(mktemp -d "$app/.previous.XXXXXXXX")
@@ -79,11 +110,15 @@ done
  cd "$stage"
  unset DATA_DIR NODE_ENV
  npm ci --include=optional --no-audit --no-fund
- node --test test.js
+ node --test test.js cruce-rooms.test.js
+ for f in public/Games/*.js; do node --check "$f"; done
 )
 printf '%s\n' "$rev" > "$stage/.git-release"
 files=(admin public seed vendor node_modules package.json package-lock.json icons.json .git-release)
 for f in "$stage"/*.js; do files+=("${f##*/}"); done
+for f in server.js render.js cruce-rooms.js cruce-avatar.js public/Games/play.html public/Games/room-client.js; do
+ [[ -s "$stage/$f" ]] || die "Lipsește $f din versiunea Games."
+done
 for f in "${files[@]}"; do
  [[ -e "$stage/$f" && ! -L "$stage/$f" && ! -L "$app/$f" ]] || die "Cale invalidă: $f"
 done
@@ -95,6 +130,7 @@ for f in "${files[@]}"; do
 done
 pm2 restart "$name" >/dev/null
 ready || die 'Aplicația nouă nu a trecut verificarea HTTP.'
+games_health || die 'Verificarea Games sau Cruce multiplayer a eșuat.'
 swapping=0
 echo "Actualizare reușită: $rev"
 echo "Cod anterior păstrat în $old"
