@@ -2,12 +2,15 @@ const test=require('node:test')
 const assert=require('node:assert/strict')
 const {jackRound}=require('./public/Games/jack')
 const start={bank:1000,bet:10,rounds:0,wins:0,best:0}
-test('One Hand Jack pays the correct single award for all 125 combinations',()=>{
+test('One Hand Jack pays the correct total for all 125 combinations',()=>{
  let wins=0
  for(let a=0;a<5;a++)for(let b=0;b<5;b++)for(let c=0;c<5;c++){
   const result=[a,b,c],values=result.map(i=>(i+0.5)/5)
   const next=jackRound(start,()=>values.shift())
-  const prize=a===b&&b===c?[50,80,120,200,500][a]:[a,b,c].filter(i=>i===0).length===2?20:0
+  const {jackStrip}=require('./public/Games/jack')
+  const [left,middle,right]=result.map((v,i)=>jackStrip(i,v))
+  const pay=(x,y,z)=>x===y&&y===z?[50,80,120,200,500][x]:[x,y,z].filter(i=>i===0).length===2?20:0
+  const prize=pay(a,b,c)+pay(left[0],middle[1],right[2])+pay(left[2],middle[1],right[0])
   assert.deepEqual(next.reels,result)
   assert.equal(next.bank,990+prize)
   assert.equal(next.best,prize)
@@ -15,7 +18,7 @@ test('One Hand Jack pays the correct single award for all 125 combinations',()=>
   assert.equal(next.rounds,1)
   wins+=next.wins
  }
- assert.equal(wins,17)
+ assert.equal(wins,44)
  assert.equal(start.bank,1000)
 })
 test('One Hand Jack rejects unfunded or invalid stakes and preserves the best payout',()=>{
@@ -43,4 +46,15 @@ test('three visible symbols per reel, aligned with the paid center before and af
    assert.ok(strip.length>=13)
   }
  }
+})
+
+test('both diagonal jackpots, stacked prizes and a single debit per spin',()=>{
+ const spin=(...stops)=>jackRound(start,()=>(stops.shift()+.5)/5)
+ assert.equal(spin(1,4,0).win,500)
+ assert.equal(spin(2,4,1).win,500)
+ const both=spin(3,1,4)
+ assert.equal(both.win,100)
+ assert.equal(both.bank,1090)
+ assert.equal(both.wins,1)
+ assert.equal(spin(0,0,3).win,40)
 })

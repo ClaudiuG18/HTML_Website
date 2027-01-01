@@ -30,7 +30,14 @@
 .jackLine{font-size:clamp(11px,2.7vw,14px);color:#ffe3b2}
 #jackMessage{color:#ffe197;margin:7px 0;min-height:1.35em;display:grid;place-items:center;font:bold clamp(15px,3.8vw,21px) Georgia}
 .jackWon .jackFace{box-shadow:0 0 24px #f8c460bb}
-.jackWon .jackPayline{box-shadow:0 0 9px #81ff64;background:#21be36}
+.jackPaths{position:absolute;inset:9px;pointer-events:none}
+#jack .jackLine svg{display:inline-block;width:19px;height:19px;vertical-align:middle}
+#jack .jackPaths svg{filter:drop-shadow(0 1px 2px #16291777)}
+.jackPaths path{stroke:none;vector-effect:non-scaling-stroke;stroke-width:4}
+.jackWon:not(.jackCenter) .jackPayline{opacity:.16}
+.jackWon.jackFall .fall,.jackWon.jackRise .rise{stroke:#08a548;animation:jackTrace .42s ease-out}
+@keyframes jackTrace{from{stroke-dasharray:0 450}to{stroke-dasharray:450 450}}
+.jackWon.jackCenter .jackPayline{box-shadow:0 0 9px #81ff64;background:#21be36}
 .jackWon #jackMessage{animation:jackPrize .45s ease-out;color:#ffdf72}
 @keyframes jackPrize{from{transform:scale(.75)}65%{transform:scale(1.16)}}
 .jackMeters{border:1px solid #e8c37385;border-radius:12px;background:#160711;padding:9px 0;font:bold clamp(11px,2.75vw,14px) Arial;color:#ffe9ce}

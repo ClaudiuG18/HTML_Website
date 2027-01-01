@@ -5,14 +5,12 @@ function jackRound(state,random=Math.random){
  const {bank,bet}=state
  if(!jackBets.includes(bet)||bank<bet)throw Error('Invalid stake')
  const reels=Array.from({length:3},()=>Math.floor(random()*jackPrizes.length))
- const triple=reels.every(i=>i===reels[0])
- const pair=reels.filter(i=>i===0).length===2
- const factor=triple?jackPrizes[reels[0]]:pair?2:0
- const win=bet*factor
- return {...state,reels,bank:bank-bet+win,win,rounds:state.rounds+1,
+ const awards=jackLines(reels)
+ const win=bet*awards.reduce((sum,line)=>sum+line.factor,0)
+ return {...state,reels,lineCount:3,bank:bank-bet+win,win,rounds:state.rounds+1,
   wins:state.wins+Number(win>0),best:Math.max(state.best,win)}
 }
-// Each physical strip loops in its own order. Only the center stop pays.
+// Each physical strip loops in its own order. All three lines cross the middle symbol.
 const jackStrips=[[0,2,4,1,3],[4,2,0,3,1],[1,2,3,0,4]]
 function jackStrip(column,center,previous){
  const strip=jackStrips[column],size=strip.length
@@ -20,7 +18,16 @@ function jackStrip(column,center,previous){
  const steps=previous==null?0:(2+column)*size+(strip.indexOf(center)-start+size)%size
  return Array.from({length:steps+3},(_,k)=>strip[(start+k+size-1)%size])
 }
-if(typeof module!=='undefined')module.exports={jackRound,jackPrizes,jackStrip}
+function jackLines(reels){
+ const left=jackStrip(0,reels[0]),right=jackStrip(2,reels[2])
+ return [1,0,2].map(row=>{
+  const symbols=[left[row],reels[1],right[2-row]]
+  const triple=symbols.every(n=>n===symbols[1])
+  const pair=symbols.filter(n=>n===0).length===2
+  return {symbols,factor:triple?jackPrizes[symbols[1]]:pair?2:0}
+ })
+}
+if(typeof module!=='undefined')module.exports={jackRound,jackPrizes,jackStrip,jackLines}
 
 function openJack(){
  document.body.classList.add('jackMode')
@@ -59,8 +66,10 @@ function openJack(){
  }catch{}
  root.innerHTML=defs+'<div class="cabinet"><div class="marquee">✦ &nbsp; ONYX &nbsp; ✦</div><h1>One Hand Jack</h1>'+
   '<div class="jackPay">'+table+'</div><div class="jackFace"><div class="jackWindows">'+
-  '<div class="jackReel"></div>'.repeat(3)+'</div><div class="jackPayline" aria-hidden="true"></div></div>'+
-  '<div class="jackLine">'+L('Linia verde · 3 identice sau 2 cireșe ×2','Grüne Linie · 3 gleiche oder 2 Kirschen ×2','Green line · 3 matching or 2 cherries ×2')+'</div>'+
+  '<div class="jackReel"></div>'.repeat(3)+'</div><div class="jackPayline" aria-hidden="true"></div>'+
+  '<div class="jackPaths" aria-hidden="true"><svg viewBox="0 0 300 300" preserveAspectRatio="none">'+
+  '<path class="fall" d="M12 12L288 288"/><path class="rise" d="M12 288L288 12"/></svg></div></div>'+
+  '<div class="jackLine">'+L('Mijloc + ambele diagonale','Mitte + beide Diagonalen','Middle + both diagonals')+ ' · 2 '+icon(0)+' ×2'+'</div>'+
   '<div id="jackMessage" role="status"></div><div class="jackMeters"><div>'+balance+'<b id="jackBank"></b></div>'+
   '<div>'+L('Câștig','Gewinn','Payout')+'<b id="jackWin"></b></div><div>'+betText+'<b id="stake"></b></div></div>'+
   '<div class="jackControls"><button id="less" aria-label="− '+betText+'">−</button>'+
@@ -131,10 +140,21 @@ function openJack(){
   reels.forEach((el,i)=>el.innerHTML=stopped(i))
   $('#jackBank').textContent=fmt(state.bank)
   $('#jackWin').textContent=fmt(state.win)
+  // Old saves received only the center payout. Do not retroactively award diagonals.
+  const lines=jackLines(state.reels).slice(0,state.lineCount===3?3:1)
+  const hits=[],spoken=[]
+  const names=L(['Mijloc','Diagonală descendentă','Diagonală ascendentă'],['Mitte','Fallende Diagonale','Steigende Diagonale'],['Middle','Descending diagonal','Ascending diagonal'])
+  for(const [i,cls] of ['jackCenter','jackFall','jackRise'].entries()){
+   const won=!!(state.win&&lines[i]?.factor)
+   root.classList.toggle(cls,won)
+   if(won)hits.push(['→','↘','↗'][i]+' ×'+lines[i].factor)
+   if(lines[i])spoken.push(names[i]+' '+lines[i].symbols.map(n=>labels[n]).join(', '))
+  }
+  const jackpot=lines.some(line=>line.factor===50)
   const outcome=!state.rounds?ready:!state.bank?L('Ai rămas fără fise','Keine Chips mehr','Out of chips'):
-   state.win?(state.reels.every(n=>n===4)?'JACKPOT':'+'+fmt(state.win)):L('Fără câștig','Kein Gewinn','No win')
+   state.win?((jackpot?'JACKPOT · ':'')+hits.join(' + ')+' · +'+fmt(state.win)):L('Fără câștig','Kein Gewinn','No win')
   $('#jackMessage').textContent=outcome
-  $('#jackMessage').setAttribute('aria-label',(state.rounds?state.reels.map(n=>labels[n]).join(', ')+'. ':'')+outcome)
+  $('#jackMessage').setAttribute('aria-label',(state.rounds?spoken.join('. ')+'. ':'')+outcome)
   root.classList.toggle('jackWon',state.win>0)
   controls()
  }
@@ -182,12 +202,12 @@ function openJack(){
  }
  $('#spin').onclick=spin
  $('#help').onclick=()=>info('One Hand Jack','<p>'+L(
-  'Începi cu 1.000 de fise virtuale. Alege miza cu − și +, apoi apasă Rotește. Contează doar rândul central, marcat cu verde. Fiecare rolă alege independent unul dintre cele cinci simboluri, cu șanse egale.',
-  'Du startest mit 1.000 virtuellen Chips. Wähle mit − und + den Einsatz und drücke Drehen. Nur die grüne Linie in der Mitte zählt. Jede Walze zeigt unabhängig eines der fünf gleich wahrscheinlichen Symbole.',
-  'Start with 1,000 virtual chips. Set your bet with − and +, then tap Spin. Only the green center line counts. Each reel independently picks one of five equally likely symbols.')+'</p><p>'+L(
-  'Trei simboluri identice plătesc miza înmulțită cu valoarea afișată. Exact două cireșe pe linia verde plătesc dublu. Plata include miza. La zero fise poți începe un joc nou gratuit.',
-  'Drei gleiche Symbole zahlen den Einsatz mal dem angezeigten Faktor. Genau zwei Kirschen auf der grünen Linie zahlen doppelt. Der Einsatz ist enthalten. Bei null Chips kannst du kostenlos neu starten.',
-  'Three matching symbols pay the displayed multiple of your bet. Exactly two cherries on the green line pay double. Payouts include the stake. At zero chips you can start a new game for free.')+'</p>')
+  'Începi cu 1.000 de fise virtuale. Alege miza cu − și +, apoi apasă Rotește. O singură miză acoperă rândul central și ambele diagonale. Câștigurile de pe linii diferite se adună. Fiecare rolă alege independent unul dintre cele cinci simboluri, cu șanse egale.',
+  'Du startest mit 1.000 virtuellen Chips. Wähle mit − und + den Einsatz und drücke Drehen. Ein Einsatz gilt für die mittlere Reihe und beide Diagonalen. Gewinne auf mehreren Linien werden addiert. Jede Walze zeigt unabhängig eines der fünf gleich wahrscheinlichen Symbole.',
+  'Start with 1,000 virtual chips. Set your bet with − and +, then tap Spin. One stake covers the middle row and both diagonals. Wins on different lines add up. Each reel independently picks one of five equally likely symbols.')+'</p><p>'+L(
+  'Trei simboluri identice plătesc miza înmulțită cu valoarea afișată. Exact două cireșe pe aceeași linie plătesc dublu. Plata include miza. La zero fise poți începe un joc nou gratuit.',
+  'Drei gleiche Symbole zahlen den Einsatz mal dem angezeigten Faktor. Genau zwei Kirschen auf derselben Linie zahlen doppelt. Der Einsatz ist enthalten. Bei null Chips kannst du kostenlos neu starten.',
+  'Three matching symbols pay the displayed multiple of your bet. Exactly two cherries on the same line pay double. Payouts include the stake. At zero chips you can start a new game for free.')+'</p>')
  $('#stats').onclick=()=>info(L('Statistici','Statistik','Statistics'),[
   [L('Rotiri','Drehungen','Spins'),state.rounds],[L('Câștiguri','Gewinne','Wins'),state.wins],
   [L('Record','Höchstgewinn','Best payout'),state.best],[L('Rezultat net','Netto','Net result'),state.bank-1000]
