@@ -172,8 +172,14 @@ html:is(:fullscreen,:-webkit-full-screen){overflow:auto;background:#170711}
 #jackPrefs{text-align:left;font-size:15px}
 #jackPrefs b{display:block;color:#ffdfa0;margin:12px 0 6px}
 .jackSkins{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-bottom:12px}
-#jackPrefs button{display:grid;place-items:center;gap:3px;color:#fff4d8;background:linear-gradient(145deg,#a61e37,#39081a);font:bold 14px Georgia;padding:7px 2px;white-space:normal;margin:0;border:2px solid transparent;border-radius:12px}
-#jackPrefs button span{font:22px Georgia;color:#ffdd92}
+/* Override the shared 48px button height so both lines fit in Safari. */
+#jackPrefs button{
+ display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+ height:auto;min-height:62px;min-width:0;text-align:center;overflow-wrap:anywhere;
+ color:#fff4d8;background:linear-gradient(145deg,#a61e37,#39081a);font:bold 14px/1.2 Georgia;
+ padding:7px 4px;white-space:normal;margin:0;border:2px solid transparent;border-radius:12px
+}
+#jackPrefs button span{font:22px/1 Georgia;color:#ffdd92}
 #jackPrefs #jackSkin1{background:linear-gradient(145deg,#086a71,#072443)}
 #jackPrefs #jackSkin2{background:linear-gradient(145deg,#8024ad,#11174a)}
 #jackPrefs #jackSkin3{background:linear-gradient(145deg,#98562a,#351614)}
