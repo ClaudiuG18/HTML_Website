@@ -96,3 +96,8 @@
 #jackPrize i{position:absolute;top:-30px;width:24px;height:24px;border:2px solid #bb720c;border-radius:50%;background:radial-gradient(circle at 30% 25%,#ffffc3,#f9c543 55%,#c07007);color:#a65500;font:normal 16px/20px Arial;animation:jackRain 1s linear both}
 @keyframes jackRain{from{transform:translateY(0) rotate(0)}to{transform:translateY(510px) rotate(540deg)}}
 @media(prefers-reduced-motion:reduce){#jackPrize i{display:none}}
+#bonusJack:empty{display:none}
+#bonusJack{width:fit-content;margin:6px auto 0;padding:5px 15px;border:1px solid #68eaff;border-radius:20px;background:#082848;color:#c5ffff;font:bold 14px Arial;box-shadow:0 0 15px #1ce2fe55}
+.freeMode .cabinet{background:linear-gradient(150deg,#123b63,#100f38 68%,#14495f) padding-box,var(--brass) border-box}
+.freeMode .jackFace{box-shadow:0 0 20px #58deff99}
+.freeMode #spin{background:linear-gradient(#c4ffff,#46d2ed);color:#082744;font-size:clamp(14px,4vw,18px)}

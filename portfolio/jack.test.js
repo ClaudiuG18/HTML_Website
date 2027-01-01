@@ -2,11 +2,11 @@ const test=require('node:test')
 const assert=require('node:assert/strict')
 const {jackRound,jackChoice,jackTier}=require('./public/Games/jack')
 const start={bank:1000,bet:10,rounds:0,wins:0,best:0}
-test('One Hand Jack pays the correct total for all 125 combinations',()=>{
+test('One Hand Jack pays the correct total for all 125 combinations without bonus symbols',()=>{
  let wins=0
  for(let a=0;a<5;a++)for(let b=0;b<5;b++)for(let c=0;c<5;c++){
   const result=[a,b,c],values=result.map(i=>(i+0.5)/5)
-  const next=jackRound(start,()=>values.shift())
+  const next=jackRound(start,()=>values.shift()??.5)
   const {jackStrip}=require('./public/Games/jack')
   const [left,middle,right]=result.map((v,i)=>jackStrip(i,v))
   const pay=(x,y,z)=>x===y&&y===z?[50,80,120,200,500][x]:[x,y,z].filter(i=>i===0).length===2?20:0
@@ -26,7 +26,7 @@ test('One Hand Jack rejects unfunded or invalid stakes and preserves the best pa
  assert.throws(()=>jackRound({...start,bet:-2}))
  const jackpot=jackRound(start,()=>.999)
  const values=[.2,.4,.6]
- const lost=jackRound(jackChoice(jackpot,'collect'),()=>values.shift())
+ const lost=jackRound(jackChoice(jackpot,'collect'),()=>values.shift()??.5)
  assert.equal(lost.win,0)
  assert.equal(lost.best,500)
  assert.equal(lost.rounds,2)
@@ -49,7 +49,7 @@ test('three visible symbols per reel, aligned with the paid center before and af
 })
 
 test('both diagonal jackpots, stacked prizes and a single debit per spin',()=>{
- const spin=(...stops)=>jackRound(start,()=>(stops.shift()+.5)/5)
+ const spin=(...stops)=>jackRound(start,()=>((stops.shift()??2)+.5)/5)
  assert.equal(spin(1,4,0).win,500)
  assert.equal(spin(2,4,1).win,500)
  const both=spin(3,1,4)
@@ -81,7 +81,7 @@ test('four correct colors auto-collect and history retains only five cards',()=>
  assert.throws(()=>jackChoice(s,'red'))
 })
 test('losing protects collected chips and odd halves round in favor of the player',()=>{
- const prize=jackRound({...start,bet:1},()=>0)
+ const prize=jackRound({...start,bet:1},()=>.15)
  const half=jackChoice(jackChoice(prize,'double'),'half')
  assert.equal(half.risk,2)
  const loss=jackChoice(half,'red',()=>.5)
@@ -94,4 +94,58 @@ test('losing protects collected chips and odd halves round in favor of the playe
 })
 test('payout tiers follow stake multiples',()=>{
  assert.deepEqual([2,5,10,20,50].map(jackTier),['WIN','NICE WIN','BIG WIN','MEGA WIN','JACKPOT'])
+})
+
+const {jackFactor,jackLines,jackBonus}=require('./public/Games/jack')
+function spinGrid(state,stops,overlays={}){
+ const values=stops.map(i=>(i+.5)/5)
+ for(let i=0;i<9;i++)values.push(overlays[i]===6 ? .04 : overlays[i]===5 ? .09 : .5)
+ return jackRound(state,()=>values.shift())
+}
+test('WILD substitutes ordinary symbols, pays the best single award and never counts as SCATTER',()=>{
+ for(let i=0;i<5;i++){
+  const factor=[5,8,12,20,50][i]
+  assert.equal(jackFactor([i,5,i]),factor)
+  assert.equal(jackFactor([5,i,5]),factor)
+ }
+ assert.equal(jackFactor([5,5,5]),100)
+ assert.equal(jackFactor([0,5,4]),2)
+ assert.equal(jackFactor([6,5,6]),0)
+ assert.equal(jackBonus([[5,6,6]]),0)
+ const wild=spinGrid(start,[1,2,3],{1:5,4:5,7:5})
+ assert.equal(jackLines(wild.reels,wild.grid)[0].factor,100)
+ assert.ok(wild.win>=1000)
+})
+test('SCATTER counts the entire grid and awards the correct number of free spins',()=>{
+ const indexes=[0,3,6,8,2,4,5,1,7]
+ for(let n=0;n<=9;n++){
+  const spin=spinGrid(start,[1,2,3],Object.fromEntries(indexes.slice(0,n).map(i=>[i,6])))
+  assert.equal(spin.free,[0,0,0,5,10,15,15,15,15,15][n])
+  assert.equal(spin.bank,start.bank-start.bet+spin.win)
+ }
+})
+test('free spins work at zero balance, retrigger, and end without charging the final spin',()=>{
+ let s=spinGrid({...start,bank:10},[1,2,3],{0:6,3:6,6:6})
+ assert.equal(s.bank,0)
+ assert.equal(s.free,5)
+ s=spinGrid(s,[1,2,3],{0:6,3:6,6:6})
+ assert.equal(s.free,9)
+ for(let n=8;n>=0;n--){
+  s=spinGrid(s,[1,2,3])
+  assert.equal(s.free,n)
+  assert.equal(s.bank,0)
+ }
+ assert.equal(s.freePlayed,10)
+ assert.throws(()=>jackRound(s))
+})
+test('a prize and SCATTER can coexist, and the bonus survives reload and red or black',()=>{
+ const win=spinGrid(start,[4,4,4],{0:6,3:6,6:6})
+ assert.equal(win.win,500)
+ assert.equal(win.free,5)
+ const lost=jackChoice(jackChoice(JSON.parse(JSON.stringify(win)),'double'),'black',()=>0)
+ assert.equal(lost.free,5)
+ assert.equal(lost.bank,990)
+ const next=spinGrid(lost,[4,4,4])
+ assert.equal(next.free,4)
+ assert.equal(jackChoice(next,'collect').bank,1490)
 })
