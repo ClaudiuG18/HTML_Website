@@ -17,6 +17,29 @@ function jackBonus(grid){
 const jackPrizes=[5,8,12,20,50]
 const jackBets=[1,5,10,25,50,100]
 const jackSeeds=[1000,10000,100000],jackNames=['MINI','MAJOR','GRAND']
+const coinGoal=10
+// Negative values denote free spins. Store the shuffle before showing the chests.
+const chestAwards=[25,50,100,-3,-5]
+function shuffleChests(random){
+ const boxes=chestAwards.slice()
+ for(let i=boxes.length-1;i>0;i--){
+  const j=Math.floor(random()*(i+1))
+  ;[boxes[i],boxes[j]]=[boxes[j],boxes[i]]
+ }
+ return boxes
+}
+function openChest(state,index){
+ if(!state.boxes||state.risk||state.respin||state.wheel||
+    !Number.isInteger(index)||index<0||index>=5)throw Error('Chest unavailable')
+ const value=state.boxes[index],chips=Math.max(0,value),bonus=Math.max(0,-value)
+ return {...state,boxes:null,coins:0,chest:index,bank:state.bank+chips,
+  free:(state.free||0)+bonus,win:chips,bonus,best:Math.max(state.best,chips),
+  sector:null,potWin:0,lastChoice:null,opened:(state.opened||0)+1}
+}
+const cellBit=(col,row)=>1<<(col*3+row)
+function pinnedWilds(grid){
+ return grid.flat().reduce((mask,n,i)=>n===WILD?mask|(1<<i):mask,0)
+}
 const wheelEvery=15
 // Positive sectors pay a stake multiple. Negative sectors award free spins.
 const wheelSectors=[2,-3,5,10,-5,3,-10,20]
@@ -42,13 +65,23 @@ function jackRound(state,random=Math.random){
  const held=retry?state.held:[]
  if(retry&&(!Array.isArray(held)||held.length<1||held.length>2||new Set(held).size!==held.length||
     held.some(i=>![0,1,2].includes(i))))throw Error('Select one or two reels')
- if(state.risk||(state.wheel&&!retry)||!jackBets.includes(bet)||bank<cost)throw Error('Invalid stake')
+ if(state.risk||((state.wheel||state.boxes)&&!retry)||!jackBets.includes(bet)||bank<cost)throw Error('Invalid stake')
  const reels=Array.from({length:3},(_,i)=>held.includes(i)?state.reels[i]:Math.floor(random()*jackPrizes.length))
  const grid=jackGrid(reels).map((column,i)=>held.includes(i)?state.grid[i].slice():column.map(base=>{
   const roll=random()
   return roll<.08?SCATTER:roll<.11?WILD:base
  }))
+ // Retain individual cells, not whole reels. Newly earned extensions keep the locks.
+ const pinned=free?(state.sticky||0):0
+ for(let col=0;col<3;col++)for(let row=0;row<3;row++){
+  if(pinned&cellBit(col,row))grid[col][row]=WILD
+ }
  const bonus=jackBonus(grid)
+ const remaining=free-Number(!retry&&free>0)+bonus
+ const sticky=remaining?pinnedWilds(grid):0
+ const coinColumn=paid?grid.findIndex(col=>col[1]===0):-1
+ const coins=(state.coins||0)+Number(coinColumn>=0)
+ const boxes=state.boxes||(coins>=coinGoal?shuffleChests(random):null)
  const awards=jackLines(reels,grid)
  const win=bet*awards.reduce((sum,line)=>sum+line.factor,0)
  const pools=jackPools(state,paid,awards,grid)
@@ -56,7 +89,7 @@ function jackRound(state,random=Math.random){
  const pair=awards.find(l=>l.symbols.filter(n=>n===4).length===2)
  const respin=!!(pair&&!retry&&!bonus&&!win)
  const locks=respin?[0,1,2].filter(i=>pair.symbols[i]===4):[]
- return {...state,...pools,reels,grid,bonus,free:free-Number(!retry&&free>0)+bonus,
+ return {...state,...pools,reels,grid,bonus,free:remaining,sticky,coins,coinColumn,boxes,chest:null,
   freePlayed:(state.freePlayed||0)+Number(!retry&&free>0),respin,held:locks,
   progress:progress%wheelEvery,wheel:!!state.wheel||progress>=wheelEvery,sector:null,
   risk:win,attempts:0,cardMode:false,lastChoice:null,lineCount:3,bank:bank-cost+win+pools.potWin,win,rounds:state.rounds+1,
@@ -96,7 +129,7 @@ function jackChoice(state,action,random=Math.random){
 function jackTier(ratio){
  return ratio>=50?'JACKPOT':ratio>=20?'MEGA WIN':ratio>=10?'BIG WIN':ratio>=5?'NICE WIN':'WIN'
 }
-if(typeof module!=='undefined')module.exports={jackWheel,jackPools,jackFactor,jackBonus,jackChoice,jackTier,jackRound,jackPrizes,jackStrip,jackLines}
+if(typeof module!=='undefined')module.exports={openChest,jackWheel,jackPools,jackFactor,jackBonus,jackChoice,jackTier,jackRound,jackPrizes,jackStrip,jackLines}
 
 function openJack(){
  document.body.classList.add('jackMode')
@@ -131,7 +164,7 @@ function openJack(){
  const reset=L('Joc nou','Neues Spiel','New game')
  const ready=L('Alege miza și apasă Rotește','Einsatz wählen und Drehen drücken','Choose your bet and tap Spin')
  const table=jackPrizes.map((x,i)=>'<span aria-label="3 × '+labels[i]+' · ×'+x+'">'+icon(i)+'×'+x+'</span>').join('')
- const fresh=()=>({pots:jackSeeds.slice(),progress:0,bank:1000,bet:10,reels:[0,4,3],free:0,bonus:0,freePlayed:0,risk:0,history:[],rounds:0,wins:0,best:0,win:0})
+ const fresh=()=>({coins:0,opened:0,sticky:0,pots:jackSeeds.slice(),progress:0,bank:1000,bet:10,reels:[0,4,3],free:0,bonus:0,freePlayed:0,risk:0,history:[],rounds:0,wins:0,best:0,win:0})
  let state=fresh(),busy=false
  try{
   const s=JSON.parse(localStorage.onyxJack)
@@ -144,6 +177,9 @@ function openJack(){
  for(const key of ['free','bonus','freePlayed'])if(!Number.isSafeInteger(state[key])||state[key]<0)state[key]=0
  if(!Array.isArray(state.grid)||state.grid.length!==3||!state.grid.every(col=>
    Array.isArray(col)&&col.length===3&&col.every(n=>Number.isInteger(n)&&n>=0&&n<=6)))state.grid=jackGrid(state.reels)
+ if(!Array.isArray(state.boxes)||state.boxes.length!==5||!chestAwards.every(v=>state.boxes.includes(v)))state.boxes=null
+ state.coins=state.boxes?coinGoal:Number.isInteger(state.coins)&&state.coins>=0&&state.coins<coinGoal?state.coins:0
+ state.sticky=state.free?pinnedWilds(state.grid)&(state.sticky||0):0
  state.pots=jackSeeds.map((seed,i)=>Number.isSafeInteger(state.pots?.[i])&&state.pots[i]>=seed?state.pots[i]:seed)
  if(!Number.isInteger(state.progress)||state.progress<0||state.progress>=wheelEvery)state.progress=0
  if(!Array.isArray(state.held)||state.held.length>2||state.held.some(i=>![0,1,2].includes(i)))state.held=[]
@@ -153,13 +189,15 @@ function openJack(){
   '<div class="jackReel"></div>'.repeat(3)+'</div><div class="jackPayline" aria-hidden="true"></div>'+
   '<div class="jackPaths" aria-hidden="true"><svg viewBox="0 0 300 300" preserveAspectRatio="none">'+
   '<path class="fall" d="M12 12L288 288"/><path class="rise" d="M12 288L288 12"/></svg></div>'+
+  '<div id="jackBoxes" hidden><strong id="boxTitle" role="status"></strong><div>'+
+  Array.from({length:5},(_,i)=>'<button id="box'+i+'"><i></i><b>'+(i+1)+'</b></button>').join('')+'</div></div>'+
   '<div id="jackWheel" hidden><div id="wheelDisc"></div></div>'+
   '<div id="jackPrize" hidden aria-hidden="true"></div>'+
   '<div id="doublePanel" hidden><div id="jackAttempts" role="status"></div><div id="jackRisk"></div>'+
   '<div id="jackCard"></div><div id="jackHistory"></div><div id="jackWarning"></div>'+
   '<div class="colorChoice"><button id="redJack"></button><button id="blackJack"></button></div></div></div>'+
   '<div id="jackLocks" hidden><button id="hold0"></button><button id="hold1"></button><button id="hold2"></button></div>'+
-  '<div id="wheelProgress"></div>'+
+  '<div class="bonusTrack"><span id="wheelProgress"></span><span id="coinCount" role="status"></span></div>'+
   '<div class="jackLine">'+L('Mijloc + ambele diagonale','Mitte + beide Diagonalen','Middle + both diagonals')+ ' · 2 '+icon(0)+' ×2'+'</div>'+
   '<div id="bonusJack" role="status"></div>'+
   '<div id="jackMessage" role="status"></div><div class="jackMeters"><div>'+balance+'<b id="jackBank"></b></div>'+
@@ -323,12 +361,67 @@ function openJack(){
  document.addEventListener?.('webkitfullscreenchange',fullLabel)
  document.addEventListener?.('keydown',e=>{if(e.key==='Escape'&&focused){focused=false;fullLabel()}})
  fullLabel()
+ const chestLabel=L('Cufăr misterios','Geheimtruhe','Mystery Box')
+ const chestPrompt=L('Alege un cufăr','Wähle eine Truhe','Choose a chest')
+ const boxReady=()=>!!state.boxes&&!state.wheel&&!state.risk&&!state.respin
+ const boxPanel=$('#jackBoxes')
+ let picking=false
+ function chestResult(){
+  return chestLabel+' · +'+(state.win?fmt(state.win):state.bonus+' '+freeLabel)
+ }
+ function pickBox(i){
+  if(busy||!picking||!boxReady())return
+  busy=true
+  unlock()
+  state=openChest(state,i)
+  save()
+  $('#boxTitle').textContent=chestResult()
+  for(let n=0;n<5;n++){
+   const el=$('#box'+n)
+   el.disabled=true
+   el.classList.toggle('opened',i===n)
+  }
+  clink(0);clink(.15);clink(.32)
+  setTimeout(()=>{
+   busy=picking=false
+   boxPanel.hidden=true
+   show()
+   $('#spin').focus?.()
+  },1250)
+ }
+ for(let i=0;i<5;i++){
+  const el=$('#box'+i)
+  el.setAttribute('aria-label',chestLabel+' '+(i+1))
+  el.onclick=()=>pickBox(i)
+ }
+ function revealBoxes(){
+  clearPrize()
+  picking=true
+  $('#boxTitle').textContent=chestPrompt
+  for(let n=0;n<5;n++){
+   const el=$('#box'+n)
+   el.classList.remove('opened')
+   el.disabled=false
+  }
+  boxPanel.hidden=false
+  $('#spin').disabled=true
+  $('#box0').focus?.()
+ }
+ function stickyLayer(mask,column,rolling){
+  return [0,1,2].map(row=>(mask&cellBit(column,row))?
+   '<div class="jackPin" style="top:'+row*100/3+'%">'+(rolling?icon(WILD):'')+'<b>◆</b></div>':'').join('')
+ }
  function bonusControls(){
   const hold=state.respin&&!busy
   $('#jackLocks').hidden=!hold
   $('#jackWheel').hidden=!wheelReady()||busy
   $('#wheelProgress').textContent=wheelLabel+' · '+state.progress+'/'+wheelEvery
-  $('#wheelProgress').hidden=state.wheel
+  $('#wheelProgress').hidden=!!state.wheel
+  if(!busy){
+   const meter=$('#coinCount')
+   meter.textContent=L('Monede','Münzen','Coins')+' '+state.coins+'/'+coinGoal
+   meter.classList.toggle('complete',!!state.boxes)
+  }
   if(hold){
    for(let i=0;i<3;i++){
     const button=$('#hold'+i),selected=state.held.includes(i)
@@ -338,11 +431,12 @@ function openJack(){
    }
   }
   reels.forEach((el,i)=>el.classList.toggle('held',hold&&state.held.includes(i)))
-  $('#less').hidden=$('#more').hidden=!!(state.respin||state.wheel)
+  $('#less').hidden=$('#more').hidden=!!(state.respin||state.wheel||state.boxes)
   if(hold){
    $('#spin').textContent=retryLabel
    $('#spin').disabled=!state.held.length
   }else if(wheelReady())$('#spin').textContent=wheelLabel
+  else if(boxReady())$('#spin').textContent=chestLabel
  }
  for(let i=0;i<3;i++)$('#hold'+i).onclick=()=>{
   if(!state.respin||busy)return
@@ -384,10 +478,11 @@ function openJack(){
   renderChoice();bonusControls()
  }
  function stopped(i){
-  return '<div class="jackStrip">'+state.grid[i].map(icon).join('')+'</div>'
+  return '<div class="jackStrip">'+state.grid[i].map(icon).join('')+'</div>'+stickyLayer(state.sticky,i,false)+
+   (state.coinColumn===i&&state.sector==null&&state.chest==null?'<span class="jackCoin" aria-hidden="true">★</span>':'')
  }
  function show(){
-  if(!state.free&&!state.risk&&!state.respin&&!state.wheel&&state.bank<state.bet)state.bet=jackBets.filter(n=>n<=state.bank).pop()||1
+  if(!state.free&&!state.risk&&!state.respin&&!state.wheel&&!state.boxes&&state.bank<state.bet)state.bet=jackBets.filter(n=>n<=state.bank).pop()||1
   reels.forEach((el,i)=>el.innerHTML=stopped(i))
   $('#jackBank').textContent=fmt(state.bank-state.risk)
   $('#jackWin').textContent=fmt(state.win+(state.potWin||0))
@@ -400,7 +495,7 @@ function openJack(){
   const hits=[],spoken=[]
   const names=L(['Mijloc','Diagonală descendentă','Diagonală ascendentă'],['Mitte','Fallende Diagonale','Steigende Diagonale'],['Middle','Descending diagonal','Ascending diagonal'])
   for(const [i,cls] of ['jackCenter','jackFall','jackRise'].entries()){
-   const won=!!(state.sector==null&&state.win&&lines[i]?.factor)
+   const won=!!(state.sector==null&&state.chest==null&&state.win&&lines[i]?.factor)
    root.classList.toggle(cls,won)
    if(won)hits.push(['→','↘','↗'][i]+' ×'+lines[i].factor)
    if(lines[i])spoken.push(names[i]+' '+lines[i].symbols.map(n=>labels[n]).join(', '))
@@ -409,6 +504,8 @@ function openJack(){
   const outcome=state.respin?L('Păstrează 1–2 role · Reînvârtire gratuită','1–2 Walzen halten · Kostenlos neu drehen','Hold 1–2 reels · Free respin'):
    wheelReady()?wheelLabel+' · '+L('FS = rotiri gratuite','FS = Freispiele','FS = free spins'):
    state.sector!=null?wheelResult():
+   boxReady()?chestPrompt:
+   state.chest!=null?chestResult():
    state.potWin?jackNames[state.tier]+' +'+fmt(state.potWin)+' · '+L('încasat','gesichert','banked'):
    state.lastChoice==='lost'?L('Dublare pierdută','Verdopplung verloren','Double lost')+' · '+fmt(state.win):
    state.lastChoice==='won'?(state.risk?L('Dublat','Verdoppelt','Doubled'):L('Încasat','Gesammelt','Collected'))+' · '+fmt(state.win):
@@ -420,18 +517,19 @@ function openJack(){
   controls()
  }
  function change(delta){
-  if(busy||state.risk||state.free||state.wheel||state.respin)return
+  if(busy||state.risk||state.free||state.wheel||state.boxes||state.respin)return
   const next=jackBets[jackBets.indexOf(state.bet)+delta]
   if(next&&next<=state.bank){state.bet=next;controls();save();unlock();clink(0)}
  }
  $('#less').onclick=()=>change(-1)
  $('#more').onclick=()=>change(1)
  function spin(){
-  if(busy||state.risk)return
+  if(busy||state.risk||picking)return
   clearPrize()
   if(wheelReady()){rollWheel();return}
+  if(boxReady()){revealBoxes();return}
   if(state.respin&&!state.held.length)return
-  if(!state.bank&&!state.free&&!state.respin){state={...fresh(),pots:state.pots,progress:state.progress};save();show();return}
+  if(!state.bank&&!state.free&&!state.respin){state={...fresh(),pots:state.pots,progress:state.progress,coins:state.coins};save();show();return}
   busy=true
   const old=state
   state=jackRound(old)
@@ -457,7 +555,7 @@ function openJack(){
     const count=symbols.length-3
     symbols.splice(0,3,...old.grid[i])
     symbols.splice(count,3,...state.grid[i])
-    el.innerHTML='<div class="jackStrip">'+symbols.map(icon).join('')+'</div>'
+    el.innerHTML='<div class="jackStrip">'+symbols.map(icon).join('')+'</div>'+stickyLayer(old.sticky,i,true)
     el.firstElementChild.animate?.([{transform:'translateY(0)'},{transform:'translateY(-'+count*100+'%)'}],
      {duration:ms,easing:'cubic-bezier(.36,.03,.32,1)',fill:'forwards'})
    }
@@ -466,6 +564,7 @@ function openJack(){
     if(!held&&(!reduced||i===2))brake(freeSpin)
     if(i===2){
      busy=false;root.classList.remove('jackRunning');show()
+     if(state.coinColumn>=0){clink(.12);$('#coinCount').animate?.([{transform:'scale(1.12)'},{transform:'scale(1)'}],{duration:reduced?0:380})}
      if(state.bonus){clink(.05);clink(.22);clink(.42)}
      if(state.win||state.bonus)celebrate()
      if(state.win){
@@ -493,6 +592,12 @@ function openJack(){
   'Oriunde pe grilă, 3, 4 sau 5+ simboluri SCATTER oferă 5, 10 sau 15 rotiri gratuite. Le pornești pe rând, la miza fixată când ai obținut bonusul. Poți câștiga rotiri suplimentare și în timpul bonusului.',
   '3, 4 oder mindestens 5 SCATTER auf dem Feld geben 5, 10 oder 15 Freispiele. Starte sie einzeln zum ursprünglichen Einsatz. Weitere Freispiele können hinzukommen.',
   '3, 4 or 5+ SCATTERs anywhere award 5, 10 or 15 free spins. Start each spin manually at the original bet. More free spins can be awarded during the bonus.')+'</p><p>'+L(
+  'Sticky Wild · Simbolurile WILD de pe rotirea care acordă SCATTER și cele apărute în timpul rotirilor gratuite rămân pe loc până la finalul seriei, inclusiv la prelungire.',
+  'Sticky Wild · WILD-Symbole beim SCATTER-Bonus und während der Freispiele bleiben bis zum Ende der Serie einschließlich Verlängerungen stehen.',
+  'Sticky Wild · WILDs on the SCATTER trigger and during free spins stay fixed until the series ends, including extensions.')+'</p><p>'+L(
+  'La fiecare rotire cu miză care aduce cireșe pe rândul central primești o monedă, indiferent câte cireșe apar. La 10 monede alegi un cufăr din cinci. Premiile sunt 25, 50 sau 100 de fise, 3 sau 5 rotiri gratuite. Premiul se acordă automat.',
+  'Pro bezahlter Drehung mit Kirschen in der mittleren Reihe erhältst du eine Münze. Bei 10 Münzen wählst du eine von fünf Truhen. Du erhältst automatisch 25, 50 oder 100 Chips oder 3 oder 5 Freispiele.',
+  'Each paid spin with cherries in the middle row earns one coin. At 10 coins, choose one of five chests. You automatically receive 25, 50 or 100 chips, or 3 or 5 free spins.')+'</p><p>'+L(
   'La fiecare 15 rotiri cu miză primești roata bonus. × multiplică miza, FS adaugă rotiri gratuite. Premiile roții intră direct în sold. Dacă ai doi șeptari pe o linie fără niciun câștig sau bonus SCATTER, păstrezi 1–2 role și reînvârți restul gratuit o dată.',
   'Nach 15 bezahlten Drehungen gibt es das Bonusrad. × multipliziert den Einsatz, FS gibt Freispiele. Radgewinne werden direkt gutgeschrieben. Zwei Siebenen auf einer Linie ohne Gewinn oder SCATTER-Bonus erlauben einmaliges kostenloses Nachdrehen mit 1–2 gehaltenen Walzen.',
   'Every 15 paid spins unlock the wheel. × pays a multiple of the bet, FS adds free spins. Wheel awards are banked automatically. Two sevens on a line with no payout or SCATTER bonus let you hold 1–2 reels and respin the rest once for free.')+'</p><p>'+L(
@@ -503,7 +608,7 @@ function openJack(){
   'Nach einem Gewinn kannst du ihn nehmen oder Rot bzw. Schwarz wählen. Jede Farbe hat bei jedem Versuch 50 % Chance. Richtig verdoppelt den Einsatz, falsch verliert ihn. Du kannst vorher die Hälfte aufgerundet sichern. Nach vier Treffern wird automatisch ausgezahlt.',
   'Collect your prize or pick red or black. Each guess has an independent 50% chance. A correct guess doubles the amount at risk. A wrong guess loses it. You can bank half, rounded up, before a guess. Four correct guesses automatically collect the prize.')+'</p>')
  $('#stats').onclick=()=>info(L('Statistici','Statistik','Statistics'),[
-  [L('Rotiri','Drehungen','Spins'),state.rounds],[freeLabel,state.freePlayed],[L('Câștiguri','Gewinne','Wins'),state.wins],
+  [L('Rotiri','Drehungen','Spins'),state.rounds],[freeLabel,state.freePlayed],[L('Cufere deschise','Geöffnete Truhen','Chests opened'),state.opened||0],[L('Câștiguri','Gewinne','Wins'),state.wins],
   [L('Record','Höchstgewinn','Best payout'),state.best],[L('Rezultat net','Netto','Net result'),state.bank-1000]
  ].map(([label,n])=>'<p>'+label+' · '+fmt(n)+'</p>').join(''))
  show()

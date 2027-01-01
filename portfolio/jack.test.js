@@ -100,7 +100,7 @@ const {jackFactor,jackLines,jackBonus}=require('./public/Games/jack')
 function spinGrid(state,stops,overlays={}){
  const values=stops.map(i=>(i+.5)/5)
  for(let i=0;i<9;i++)values.push(overlays[i]===6 ? .04 : overlays[i]===5 ? .09 : .5)
- return jackRound(state,()=>values.shift())
+ return jackRound(state,()=>values.shift()??.5)
 }
 test('WILD substitutes ordinary symbols, pays the best single award and never counts as SCATTER',()=>{
  for(let i=0;i<5;i++){
@@ -208,4 +208,59 @@ test('local jackpots grow on paid spins, reset only the winning tier and remain 
   const lost=jackChoice(jackChoice(result,'double'),'red',()=>.9)
   assert.equal(lost.bank,980+result.potWin)
  }
+})
+
+const {openChest}=require('./public/Games/jack')
+test('one coin for middle cherries per paid spin, none for free spins or held reels',()=>{
+ assert.equal(spinGrid(start,[0,0,0]).coins,1)
+ assert.equal(spinGrid(start,[1,2,3]).coins,0)
+ assert.equal(spinGrid({...start,free:1,coins:7},[0,0,0]).coins,7)
+ const retry=spinGrid(start,[4,4,0])
+ assert.equal(retry.coins,1)
+ assert.equal(jackRound(retry,()=>.15).coins,1)
+})
+test('ten coins unlock five saved prizes, but only one can be collected',()=>{
+ const state=spinGrid({...start,coins:9},[0,1,2])
+ assert.deepEqual([...state.boxes].sort((a,b)=>a-b),[-5,-3,25,50,100])
+ const saved=JSON.parse(JSON.stringify(state))
+ assert.throws(()=>jackRound(saved))
+ assert.throws(()=>openChest(saved,5))
+ saved.boxes.forEach((value,i)=>{
+  const result=openChest(saved,i)
+  assert.equal(result.bank,saved.bank+Math.max(0,value))
+  assert.equal(result.free,Math.max(0,-value))
+  assert.equal(result.coins,0)
+  assert.equal(result.opened,1)
+  assert.throws(()=>openChest(result,0))
+ })
+})
+test('chest waits for double-up and wheel and preserves awarded free spins',()=>{
+ const s=spinGrid({...start,coins:9,progress:14},[0,0,0])
+ assert.throws(()=>openChest(s,1))
+ const collected=jackChoice(s,'collect')
+ assert.throws(()=>openChest(collected,1))
+ const afterWheel=jackWheel(collected,()=>.15)
+ const final=openChest(afterWheel,afterWheel.boxes.indexOf(-5))
+ assert.equal(final.free,8)
+ assert.equal(final.bank,1040)
+})
+test('wilds stay pinned through free spins, extensions and reload, then release',()=>{
+ let s=spinGrid(start,[1,2,3],{0:5,3:6,4:6,5:6})
+ assert.equal(s.free,5)
+ assert.equal(s.sticky,1)
+ if(s.risk)s=jackChoice(s,"collect")
+ s=spinGrid(JSON.parse(JSON.stringify(s)),[1,2,3],{0:6,3:6,4:6,5:6,8:5})
+ assert.equal(s.grid[0][0],5)
+ assert.equal(s.free,9)
+ assert.equal(s.sticky,257)
+ for(let i=0;i<9;i++){
+  if(s.risk)s=jackChoice(s,'collect')
+  s=spinGrid(s,[1,2,3])
+  assert.equal(s.grid[0][0],5)
+  assert.equal(s.grid[2][2],5)
+ }
+ assert.equal(s.free,0)
+ assert.equal(s.sticky,0)
+ s=spinGrid(s.risk?jackChoice(s,'collect'):s,[1,2,3])
+ assert.notEqual(s.grid[0][0],5)
 })

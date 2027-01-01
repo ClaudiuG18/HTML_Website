@@ -18,7 +18,7 @@
 #jack .jackDefs{position:absolute;width:0;height:0;filter:none}
 #jack .jackPay svg{height:clamp(22px,6.1vw,32px);width:auto;aspect-ratio:1}
 .jackFace{position:relative;margin:9px 0;padding:5px;border-radius:15px;background:var(--brass);box-shadow:0 5px 12px #100008aa}
-.jackWindows{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;background:#501504;padding:4px;border-radius:11px}
+.jackWindows{isolation:isolate;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;background:#501504;padding:4px;border-radius:11px}
 .jackReel{aspect-ratio:1/2.52;min-width:0;width:100%;border-radius:5px;overflow:hidden;position:relative;background:linear-gradient(#ab4909,#ffca55 13%,#fff2bb 32%,#fffdf3 50%,#fff1c4 68%,#ffcb64 87%,#ac4d14)}
 /* One animation step is exactly one third of the window, even on narrow screens. */
 .jackStrip{position:absolute;inset:0 0 auto;height:calc(100% / 3)}
@@ -136,3 +136,26 @@ html:is(:fullscreen,:-webkit-full-screen){overflow:auto;background:#170711}
  .jackPools div{padding-block:3px}
  #jackMessage{font-size:14px}
 }
+
+/* Collectibles share a single line with wheel progress. */
+.bonusTrack{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px 14px;margin:6px 0}
+.bonusTrack #wheelProgress{margin:0;font-size:12px}
+#coinCount{display:inline-flex;gap:5px;align-items:center;font:bold 12px Arial;color:#ffe9b2}
+#coinCount:before,.jackCoin{content:'★';display:grid;place-items:center;width:20px;height:20px;border-radius:50%;font:13px Arial;color:#985009;background:radial-gradient(circle at 30% 25%,#fffac0,#ffcc4c 52%,#cf7608);border:1px solid #ffc13a;box-shadow:0 2px 3px #340b0a88}
+#coinCount.complete{color:#8bf9ec}
+.jackCoin{position:absolute;right:5%;top:35%;z-index:1}
+.jackPin{position:absolute;left:0;width:100%;height:calc(100% / 3);box-shadow:inset 0 0 0 3px #16788c;pointer-events:none}
+#jack .jackPin svg{background:#ffefc9;padding:3% 6%;filter:none}
+.jackPin b{position:absolute;right:1px;top:1px;border-radius:0 0 0 9px;background:#07556b;color:#b9fffd;padding:2px 5px;font:12px Arial}
+#jackBoxes{position:absolute;inset:5px;z-index:3;border-radius:10px;background:radial-gradient(ellipse at center,#543064,#180d27);display:grid;justify-items:center;align-content:center;gap:8%;color:#ffe49e}
+#boxTitle{font:bold clamp(18px,4.7vw,28px) Georgia;text-align:center;padding:0 6px}
+#jackBoxes>div{display:flex;flex-wrap:wrap;justify-content:center;width:94%;gap:10px 4%}
+#jackBoxes button{position:relative;width:27%;padding:0;height:auto;aspect-ratio:1.28;border:0;background:transparent;perspective:220px}
+#jackBoxes button:before,#jackBoxes i{content:'';position:absolute;left:3%;width:94%;box-sizing:border-box;border:3px solid #facc6d;background:linear-gradient(90deg,#7a301b 8%,#ffda80 9%,#b16b17 15%,#8d3018 16%,#c45b28 50%,#8d3018 84%,#ffda80 85%,#b16b17 91%,#7a301b 92%)}
+#jackBoxes button:before{bottom:4%;height:52%;border-radius:0 0 8px 8px;box-shadow:0 6px 6px #10052170}
+#jackBoxes i{bottom:53%;height:38%;border-radius:12px 12px 0 0;transform-origin:top;transition:transform .35s ease}
+#jackBoxes b{position:absolute;top:38%;padding:3px 7px;background:#ffe28d;border-radius:5px;color:#672607;font:bold 15px Georgia}
+#jackBoxes .opened{opacity:1;transform:scale(1.05)}
+#jackBoxes .opened i{transform:rotateX(125deg)}
+#jackBoxes .opened b{box-shadow:0 -6px 14px #ffe096}
+@media(max-height:700px){#jackBoxes>div{width:80%;row-gap:5px}#jackBoxes{gap:4%}}
