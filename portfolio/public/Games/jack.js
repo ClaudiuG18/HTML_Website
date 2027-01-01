@@ -129,6 +129,57 @@ function jackChoice(state,action,random=Math.random){
 function jackTier(ratio){
  return ratio>=50?'JACKPOT':ratio>=20?'MEGA WIN':ratio>=10?'BIG WIN':ratio>=5?'NICE WIN':'WIN'
 }
+// Render original mechanical effects once per audio context. The same reel
+// buffer is trimmed at each column's animation deadline.
+function jackEffect(kind,rate){
+ const duration={motor:1.5,stop:.21,jackpot:1.9}[kind]
+ const data=new Float32Array(Math.ceil(rate*duration))
+ const tau=2*Math.PI
+ if(kind==='motor'){
+  let phase=0,low=0,mid=0
+  for(let i=0;i<data.length;i++){
+   const t=i/rate,noise=Math.random()*2-1
+   low+=.032*(noise-low)
+   mid+=.22*(noise-mid)
+   phase+=tau*(77+62*(1-Math.exp(-t*18))+2*Math.sin(t*35))/rate
+   const vibration=.85+.15*Math.sin(phase/6)
+   data[i]=Math.min(1,t*28)*vibration*(.043*Math.sin(phase)+.022*Math.sin(phase*2.02)+.26*low+.09*mid)
+  }
+  return data
+ }
+ function ring(start,hz,level,decay){
+  const offset=Math.round(start*rate),end=Math.min(data.length,offset+Math.ceil(6*decay*rate))
+  for(let i=offset;i<end;i++){
+   const t=(i-offset)/rate
+   data[i]+=level*Math.min(1,t*1600)*Math.exp(-t/decay)*Math.sin(tau*hz*t)
+  }
+ }
+ if(kind==='stop'){
+  // Pawl engaging, cabinet impact, then a short metallic rebound.
+  ring(0,164,.32,.025)
+  ring(.002,362,.17,.016)
+  ring(.004,1140,.12,.016)
+  ring(.038,758,.09,.017)
+  ring(.039,2310,.052,.022)
+  for(let i=0;i<data.length;i++)data[i]+=(Math.random()*2-1)*.25*Math.exp(-i/(rate*.007))
+ }else{
+  // Register bell with inharmonic partials and a cascade of coins.
+  for(const start of [.03,.28,.53]){
+   for(const [hz,level,decay] of [[914,.16,.29],[922,.08,.28],[2410,.082,.14],[3916,.04,.08]])
+    ring(start,hz,level,decay)
+  }
+  for(let i=0;i<38;i++){
+   const t=.14+i*.038+Math.random()*.032,f=1500+Math.random()*1250
+   const offset=Math.round(t*rate)
+   for(let j=0;j<rate*.02;j++)data[offset+j]+=(Math.random()*2-1)*.14*Math.exp(-j/(rate*.004))
+   ring(t,f,.052,.017)
+   ring(t,f*1.72,.033,.014)
+   ring(t+.018,f*.38,.049,.015)
+  }
+ }
+ return data
+}
+
 function jackAwards(s){
  const multi=s.lineCount===3&&s.sector==null&&s.chest==null&&s.rounds>0&&
   jackLines(s.reels,s.grid).filter(line=>line.factor).length>=2
@@ -191,7 +242,7 @@ function jackMusic(prefs,onError){
  return {sync,mix,scene(active){bonus=!!active;mix()}}
 }
 
-if(typeof module!=='undefined')module.exports={jackAwards,openChest,jackWheel,jackPools,jackFactor,jackBonus,jackChoice,jackTier,jackRound,jackPrizes,jackStrip,jackLines}
+if(typeof module!=='undefined')module.exports={jackEffect,jackAwards,openChest,jackWheel,jackPools,jackFactor,jackBonus,jackChoice,jackTier,jackRound,jackPrizes,jackStrip,jackLines}
 
 function openJack(){
  document.body.classList.add('jackMode')
@@ -267,11 +318,35 @@ function openJack(){
   '<div class="jackControls"><button id="less" aria-label="− '+betText+'">−</button>'+
   '<button id="more" aria-label="+ '+betText+'">+</button><button id="spin" class="primary"></button></div>'+
   '<div id="jackActions" hidden><button class="primary" id="collectJack"></button><button id="halfJack"></button><button id="doubleJack"></button></div></div>'
- function reelSound(reduced,freeSpin){
+ const effects=new Map()
+ let payoutSound
+ function effect(kind,duration,level=1){
+  if(!enabled||!output||!ctx)return
+  if(!effects.has(kind)){
+   const samples=jackEffect(kind,ctx.sampleRate)
+   const buffer=ctx.createBuffer(1,samples.length,ctx.sampleRate)
+   buffer.getChannelData(0).set(samples)
+   effects.set(kind,buffer)
+  }
+  const src=ctx.createBufferSource(),gain=ctx.createGain(),now=ctx.currentTime
+  src.buffer=effects.get(kind)
+  src.connect(gain);gain.connect(output)
+  gain.gain.setValueAtTime(level,now)
+  if(duration){
+   gain.gain.setValueAtTime(level,now+duration-.055)
+   gain.gain.linearRampToValueAtTime(0,now+duration)
+  }
+  src.start(now)
+  if(duration)src.stop(now+duration)
+  return src
+ }
+ const reelMs=i=>850+i*310
+ function reelSound(reduced,freeSpin,held){
   if(!enabled)return
   unlock()
+  const moving=[0,1,2].filter(i=>!held.includes(i))
+  const end=reelMs(moving.at(-1))/1000
   if(freeSpin){
-   // A bright glass strike and a sweeping wash of filtered noise.
    pulse(1260,0,reduced ? .11 : .32,.17)
    pulse(2840,.012,reduced ? .1 : .22,.075)
    if(reduced)return
@@ -282,25 +357,26 @@ function openJack(){
    }
    return
   }
-  // Spring release followed by a slowing ratchet, scheduled on the audio clock.
-  pulse(670,0,.14,.22)
-  pulse(3200,.02,.15,.45,true)
+  pulse(310,0,.13,.23)
+  pulse(3200,.014,.09,.38,true)
   if(reduced)return
-  for(let t=.06;t<1.46;t+=.045+.038*t*t){
-   pulse(2150+Math.random()*800,t,.055,.35,true)
-   pulse(810+Math.random()*120,t,.05,.115)
+  effect('motor',end,.55+.15*moving.length)
+  for(let t=.032;t<end-.04;t+=.033+.028*(t/end)**4){
+   const strength=.48+.17*moving.filter(i=>reelMs(i)>1000*t).length
+   pulse(2800+Math.random()*600,t,.029,.21*strength,true)
+   pulse(720+Math.random()*80,t,.022,.063*strength)
   }
  }
- function brake(freeSpin){
+ function brake(freeSpin,i){
   if(freeSpin){
    pulse(1170,0,.26,.18)
    pulse(2620,.004,.18,.085)
    pulse(4400,0,.09,.26,true)
    return
   }
-  pulse(540,0,.15,.24)
-  pulse(1350,.006,.09,.16)
-  pulse(3000,0,.13,.46,true)
+  effect('stop',0,.82+i*.08)
+  pulse(2400,.006,.064,.31,true)
+  pulse(490+i*65,.027,.063,.104)
  }
  const reels=[...root.querySelectorAll('.jackReel')]
  const themes=['Classic Fruits','Egyptian Gold','Neon Nights','Wild West']
@@ -691,9 +767,11 @@ function openJack(){
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
   // Read the pre-spin counter so the last free spin keeps the bonus sound.
   const freeSpin=old.free>0&&!old.respin
-  reelSound(reduced,freeSpin)
+  payoutSound?.stop()
+  payoutSound=null
+  reelSound(reduced,freeSpin,old.respin?old.held:[])
   reels.forEach((el,i)=>{
-   const ms=reduced?120:850+i*310
+   const ms=reduced?120:reelMs(i)
    const held=old.respin&&old.held.includes(i)
    el.classList.toggle('held',!!held)
    if(!held&&!reduced){
@@ -707,13 +785,15 @@ function openJack(){
    }
    setTimeout(()=>{
     el.innerHTML=stopped(i)
-    if(!held&&(!reduced||i===2))brake(freeSpin)
+    if(reduced?i===2:!held)brake(freeSpin,i)
     if(i===2){
      busy=false;root.classList.remove('jackRunning');show()
      if(state.coinColumn>=0){clink(.12);$('#coinCount').animate?.([{transform:'scale(1.12)'},{transform:'scale(1)'}],{duration:reduced?0:380})}
      if(state.bonus){clink(.05);clink(.22);clink(.42)}
      if(state.win||state.bonus)celebrate()
-     if(state.win){
+     if(state.potWin||jackTier(state.win/state.bet)==='JACKPOT'){
+      payoutSound=effect('jackpot')
+     }else if(state.win){
       const ticks=state.win>=state.bet*10?10:4
       for(let j=1;j<=ticks;j++){
        const t=j*.09

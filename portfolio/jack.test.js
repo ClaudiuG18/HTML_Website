@@ -280,3 +280,16 @@ test('Jack bonus awards require actual events',()=>{
  assert.deepEqual(jackAwards({attempts:4,lastChoice:'won',freePlayed:1,sticky:4,respin:true,potWin:1000}),
   ['free','wild','pair','double','pot'])
 })
+
+test('Jack mechanical effects fit their playback windows without clipping',()=>{
+ const {jackEffect}=require('./public/Games/jack')
+ for(const rate of [44100,48000]){
+  for(const [kind,duration] of [['motor',1.5],['stop',.21],['jackpot',1.9]]){
+   const samples=jackEffect(kind,rate)
+   assert.equal(samples.length,Math.ceil(rate*duration))
+   assert.ok(samples.every(x=>Math.abs(x)<1))
+   assert.ok(samples.some(x=>Math.abs(x)>.05))
+   if(kind!=='motor')assert.ok(Math.abs(samples.at(-1))<.01)
+  }
+ }
+})
