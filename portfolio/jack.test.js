@@ -305,3 +305,18 @@ test('Retro reel stays in the low register at phone and desktop sample rates',()
   }
  }
 })
+
+test('Highlight only paying reel cells, including WILD pairs and intersecting diagonals',()=>{
+ const {jackHits}=require('./public/Games/jack')
+ const s={win:10,lineCount:3,grid:[[1,0,2],[6,0,6],[3,4,1]]}
+ const bit=(col,row)=>1<<(col*3+row)
+ assert.equal(jackHits(s),bit(0,1)|bit(1,1))
+ s.grid=[[1,4,2],[6,5,6],[2,3,1]]
+ assert.equal(jackHits(s),bit(0,0)|bit(0,2)|bit(1,1)|bit(2,0)|bit(2,2))
+ assert.equal(jackHits({...s,lineCount:1}),0)
+ assert.equal(jackHits({...s,sector:0}),0)
+ assert.equal(jackHits({...s,chest:0}),0)
+ assert.equal(jackHits({...s,win:0}),0)
+ s.grid=[[1,5,2],[6,0,6],[3,4,1]]
+ assert.equal(jackHits(s),bit(0,1)|bit(1,1))
+})

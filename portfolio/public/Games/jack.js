@@ -186,6 +186,20 @@ function jackEffect(kind,rate){
  return data
 }
 
+// The three paths are indexed in the same order as jackLines.
+// For a two-symbol payout only the matching pair (including WILD) pulses.
+function jackHits(s){
+ if(!s.win||s.sector!=null||s.chest!=null)return 0
+ let mask=0
+ jackLines(s.reels,s.grid).slice(0,s.lineCount===3?3:1).forEach(({factor,symbols},index)=>{
+  if(!factor)return
+  const start=[1,0,2][index]
+  symbols.forEach((value,col)=>{
+   if(factor!==2||value===0||value===WILD)mask|=cellBit(col,[start,1,2-start][col])
+  })
+ })
+ return mask
+}
 function jackAwards(s){
  const multi=s.lineCount===3&&s.sector==null&&s.chest==null&&s.rounds>0&&
   jackLines(s.reels,s.grid).filter(line=>line.factor).length>=2
@@ -248,7 +262,7 @@ function jackMusic(prefs,onError){
  return {sync,mix,scene(active){bonus=!!active;mix()}}
 }
 
-if(typeof module!=='undefined')module.exports={jackEffect,jackAwards,openChest,jackWheel,jackPools,jackFactor,jackBonus,jackChoice,jackTier,jackRound,jackPrizes,jackStrip,jackLines}
+if(typeof module!=='undefined')module.exports={jackHits,jackEffect,jackAwards,openChest,jackWheel,jackPools,jackFactor,jackBonus,jackChoice,jackTier,jackRound,jackPrizes,jackStrip,jackLines}
 
 function openJack(){
  document.body.classList.add('jackMode')
@@ -256,11 +270,13 @@ function openJack(){
  const root=$('#jack')
  root.hidden=false
  const defs='<svg class="jackDefs" aria-hidden="true"><defs>'+
-  [['ruby','#ff7764','#eb1031','#780024'],['lime','#fffcb6','#ffdb1c','#db7f00'],
+  [['gold','#fffdd1','#fabe2a','#9d4304'],['jade','#afffff','#04b4ab','#064651'],
+   ['blue','#cefcff','#1395ed','#25147d'],['rose','#fff1ff','#ff3faa','#6619a6'],
+   ['leather','#ffde90','#bb6331','#561e0c'],['ruby','#ff7764','#eb1031','#780024'],['lime','#fffcb6','#ffdb1c','#db7f00'],
    ['orange','#ffdf69','#ff9004','#db3c00'],['grape','#d69afd','#7e2bb0','#370b63'],
    ['leaf','#8ccf42','#129443','#044722'],['seven','#faadff','#a348d9','#4f0e78']]
   .map(([id,a,b,c])=>'<radialGradient id="jack-'+id+'" cx=".32" cy=".22" r=".8"><stop stop-color="'+a+'"/><stop offset=".54" stop-color="'+b+'"/><stop offset="1" stop-color="'+c+'"/></radialGradient>').join('')+
-  '</defs></svg>'
+  '<linearGradient id="jack-gloss" x2="0" y2="1"><stop stop-color="#fff" stop-opacity=".63"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs></svg>'
  const leaf='<path d="M47 19Q20 -6 9 22Q27 38 47 19Z" fill="url(#jack-leaf)" stroke="#14521d" stroke-width="2"/><path d="M46 19L19 19" stroke="#ddfa8a" stroke-width="1.5"/>'
  const art=[
   '<path fill="none" stroke="#215826" stroke-width="4" d="M26 56Q48 35 53 9Q54 29 69 57"/>'+leaf+
@@ -275,14 +291,71 @@ function openJack(){
   '<path fill="#ffc731" stroke="#8e4007" stroke-width="4" d="M50 4L63 33L96 36L71 59L78 93L50 76L22 93L29 59L4 36L37 33Z"/><path fill="#fff5a9" d="M50 10L50 51L10 39L39 37Z"/><rect x="7" y="39" width="86" height="27" rx="8" fill="#792041" stroke="#ffe599" stroke-width="2"/><text x="50" y="60" text-anchor="middle" fill="#fff3ac" font-size="21" font-family="Arial" font-weight="900">WILD</text>',
   '<path fill="#13c0d0" stroke="#123b72" stroke-width="4" d="M4 35L23 10H77L96 35L50 91Z"/><path fill="#b3ffff" d="M7 34L24 13L33 34L50 13L68 34L77 13L93 34Z"/><path fill="#2361be" d="M7 37H93L50 87Z"/><path fill="#52ecfe" d="M30 37H70L50 84Z"/><rect x="2" y="39" width="96" height="24" rx="7" fill="#102956" stroke="#bfffff" stroke-width="2"/><text x="50" y="57" text-anchor="middle" fill="#fff" font-size="16" font-family="Arial" font-weight="900">SCATTER</text>'
  )
- const labels=L(['Cireșe','Lămâie','Portocală','Struguri','Șapte'],['Kirschen','Zitrone','Orange','Trauben','Sieben'],['Cherries','Lemon','Orange','Grapes','Seven']).concat(['WILD','SCATTER'])
- const icon=i=>'<svg aria-hidden="true" viewBox="0 0 100 100">'+art[i]+'</svg>'
+ // Theme artwork is indexed by the same prize IDs as the original reel strips.
+ const gold='url(#jack-gold)',jade='url(#jack-jade)',blue='url(#jack-blue)',rose='url(#jack-rose)'
+ const path=(d,fill,stroke='#45210e',width=3)=>'<path d="'+d+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+width+'" stroke-linejoin="round" stroke-linecap="round"/>'
+ const line=(d,color='#fff7c0',w=3)=>path(d,'none',color,w)
+ const gem=(x,y,r,fill)=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+fill+'" stroke="#422330" stroke-width="2"/>'
+ const egypt=[
+  path('M39 88V58H12V39H35C12-3 88-3 65 39H88V58H61V88Z M50 36C74 13 26 13 50 36Z',gold)+
+   line('M19 48H81M50 46V82','#167984',5)+gem(50,48,8,jade),
+  path('M50 88Q15 86 6 39L25 48L23 22L42 38L50 9L58 38L77 22L75 48L94 39Q85 86 50 88Z',blue)+
+   path('M50 82Q17 66 23 25Q44 38 50 65Q56 38 77 25Q83 66 50 82Z',jade,'#edab24')+
+   path('M50 80Q22 54 50 10Q78 54 50 80Z',gold)+line('M27 86H73','#804720',6),
+  gem(50,46,40,gold)+path('M10 44Q46 7 90 44Q53 74 10 44Z','#fff2c2','#143344',4)+gem(49,43,15,jade)+gem(49,43,7,'#0b2141')+
+   line('M17 33Q50 7 82 32M37 58L32 75M52 59Q63 80 74 63','#092649',5),
+  line('M38 31L17 17L10 28M62 31L83 17L90 28M32 52H12L6 67M68 52H88L94 67M36 70L20 87M64 70L80 87','#583113',6)+
+   gem(50,18,13,gold)+path('M50 27C8 27 16 84 50 93C84 84 92 27 50 27Z',jade)+line('M25 47Q50 34 75 47M50 42V88','#ffdb71',5)
+ ]
+ const neon=[
+  path('M47 6H84L58 39H90L26 94L41 58H11Z',gold,'#240f4b',7)+line('M50 12L22 51H49L40 71','#fffac2',5),
+  gem(50,50,43,'#261452')+gem(50,50,34,rose)+line('M16 50H84M16 59H84M19 68H81M27 77H73','#271452',4)+line('M24 37Q31 22 47 21','#fff0e8',4),
+  path('M6 80L50 8L94 80Z',blue,'#251049',6)+path('M19 31H81L50 90Z',rose,'#311051',5)+line('M27 36H72L50 76Z','#fff5fe',3),
+  path('M14 44L32 12L50 31L68 12L86 44L93 82L50 93L7 82Z','#241047','#50218f',5)+
+   line('M17 54L50 78L83 54M23 45L33 24L50 43L67 24L77 45','#65fcff',5)+line('M24 69L50 86L76 69M39 53L50 61L61 53','#ff59df',5)
+ ]
+ const west=[
+  path('M39 92V65H24Q8 65 8 49V32Q17 20 26 32V47H39V17Q50 1 61 17V55H73V39Q82 27 91 39V58Q91 73 74 73H61V92Z','url(#jack-leaf)')+
+   line('M47 22V84M16 35V48M81 42V55','#ecff97',3)+gem(61,23,9,'url(#jack-ruby)'),
+  path('M15 13H36L33 49C33 78 67 78 67 49L64 13H85L90 49C90 105 10 105 10 49Z',gold)+
+   line('M14 26H36M64 26H86','#723919',4)+[ [23,39],[23,55],[32,71],[50,78],[68,71],[77,55],[77,39] ].map(([x,y])=>gem(x,y,3,'#692d16')).join(''),
+  path('M20 66L30 21Q34 13 50 25Q66 13 70 21L80 66Z','url(#jack-leather)')+
+   path('M24 48Q50 55 76 48L79 63H21Z','#762328')+path('M5 52Q50 77 95 52Q92 91 50 82Q8 91 5 52Z',gold)+gem(50,57,8,jade)+line('M35 32L31 43'),
+  path('M50 9L62 30L87 29L75 51L87 73L62 72L50 93L38 72L13 73L25 51L13 29L38 30Z',gold)+
+   [[50,9],[87,29],[87,73],[50,93],[13,73],[13,29]].map(([x,y])=>gem(x,y,5,gold)).join('')+gem(50,51,19,'url(#jack-leather)')+gem(50,51,13,gold)+line('M44 47L50 43')
+ ]
+ const sets=[art,egypt,neon,west]
+ const namesByTheme=[
+  L(['Cireșe','Lămâie','Portocală','Struguri'],['Kirschen','Zitrone','Orange','Trauben'],['Cherries','Lemon','Orange','Grapes']),
+  L(['Ankh','Lotus','Ochiul lui Horus','Scarabeu'],['Anch','Lotus','Horusauge','Skarabäus'],['Ankh','Lotus','Eye of Horus','Scarab']),
+  L(['Fulger','Apus','Prismă','Coroană'],['Blitz','Sonnenuntergang','Prisma','Krone'],['Bolt','Sunset','Prism','Crown']),
+  L(['Cactus','Potcoavă','Pălărie','Insignă'],['Kaktus','Hufeisen','Hut','Abzeichen'],['Cactus','Horseshoe','Hat','Badge'])
+ ].map(names=>names.concat([L('Șapte','Sieben','Seven'),'WILD','SCATTER']))
+ const finishes=['url(#jack-seven)',gold,rose,'url(#jack-ruby)']
+ const shine='<path d="M24 11L26 18L33 20L26 22L24 29L22 22L15 20L22 18Z" fill="#fffdf0"/>'
+ const gloss=(x,y,w,h)=>'<ellipse cx="'+x+'" cy="'+y+'" rx="'+w+'" ry="'+h+'" fill="url(#jack-gloss)" transform="rotate(-18 '+x+' '+y+')"/>'
+ const highlights=[gloss(28,52,17,11)+gloss(64,57,18,11),gloss(47,44,28,12),gloss(45,42,29,16),
+  [[27,46],[75,39],[37,28],[62,26],[51,57],[51,82]].map(([x,y])=>gloss(x-2,y-5,8,4)).join(''),
+  path('M17 18Q38 25 68 17L81 22L74 29Q44 38 18 30Z','url(#jack-gloss)','none')]
+ const artwork=sets.map((set,t)=>art.map((base,i)=>{
+  let face=set[i]||base
+  if(i===4)face=face.replace('url(#jack-seven)',finishes[t])
+  if(i===5)face=face.replace('#ffc731',[gold,jade,rose,'url(#jack-orange)'][t])
+  if(i===6)face=face.replace('#2361be',[blue,jade,rose,'url(#jack-ruby)'][t])
+  return '<svg aria-hidden="true" viewBox="0 0 100 100"><g transform="translate(2 1) scale(.96)">'+face+
+   ((t===0||i===4)?highlights[i]||'':'')+
+   (i===3&&t===0?line('M31 26L35 23M56 24L60 21M21 45L25 42M45 55L49 52M45 81L49 78','#f7dcff',3):'')+
+   (i>=4?shine:'')+'</g></svg>'
+ }))
+ let labels=namesByTheme[0],faces=artwork[0]
+ const icon=i=>faces[i]
  const freeLabel=L('Rotiri gratuite','Freispiele','Free spins')
  const spinText=L('Rotește','Drehen','Spin'),betText=L('Miză','Einsatz','Bet')
  const balance=L('Fise virtuale','Virtuelle Chips','Virtual chips')
  const reset=L('Joc nou','Neues Spiel','New game')
  const ready=L('Alege miza și apasă Rotește','Einsatz wählen und Drehen drücken','Choose your bet and tap Spin')
- const table=jackPrizes.map((x,i)=>'<span aria-label="3 × '+labels[i]+' · ×'+x+'">'+icon(i)+'×'+x+'</span>').join('')
+ const lineInfo=()=>L('Mijloc + ambele diagonale','Mitte + beide Diagonalen','Middle + both diagonals')+' · 2 '+icon(0)+' ×2'
+ const table=()=>jackPrizes.map((x,i)=>'<span aria-label="3 × '+labels[i]+' · ×'+x+'">'+icon(i)+'×'+x+'</span>').join('')
  const fresh=()=>({coins:0,opened:0,sticky:0,pots:jackSeeds.slice(),progress:0,bank:1000,bet:10,reels:[0,4,3],grid:jackGrid([0,4,3]),held:[],free:0,bonus:0,freePlayed:0,risk:0,history:[],rounds:0,wins:0,best:0,win:0})
  let state=fresh(),busy=false
  try{
@@ -304,20 +377,20 @@ function openJack(){
  if(!Array.isArray(state.held)||state.held.length>2||state.held.some(i=>![0,1,2].includes(i)))state.held=[]
  root.innerHTML=defs+'<div class="cabinet"><div class="marquee">✦ &nbsp; ONYX &nbsp; ✦</div><h1>One Hand Jack</h1><button id="jackOptions">☰</button><div id="jackToast" role="status" hidden></div><button id="jackFull"></button>'+
   '<div class="jackPools">'+jackNames.map((name,i)=>'<div>'+name+'<b id="pool'+i+'"></b></div>').join('')+'</div>'+
-  '<div class="jackPay">'+table+'</div><div class="jackFace"><div class="jackWindows">'+
+  '<div class="jackPay">'+table()+'</div><div class="jackFace"><div class="jackWindows">'+
   '<div class="jackReel"></div>'.repeat(3)+'</div><div class="jackPayline" aria-hidden="true"></div>'+
   '<div class="jackPaths" aria-hidden="true"><svg viewBox="0 0 300 300" preserveAspectRatio="none">'+
   '<path class="fall" d="M12 12L288 288"/><path class="rise" d="M12 288L288 12"/></svg></div>'+
   '<div id="jackBoxes" hidden><strong id="boxTitle" role="status"></strong><div>'+
   Array.from({length:5},(_,i)=>'<button id="box'+i+'"><i></i><b>'+(i+1)+'</b></button>').join('')+'</div></div>'+
   '<div id="jackWheel" hidden><div id="wheelDisc"></div></div>'+
-  '<div id="jackPrize" hidden aria-hidden="true"></div>'+
+  '<div id="jackPrize" hidden></div>'+
   '<div id="doublePanel" hidden><div id="jackAttempts" role="status"></div><div id="jackRisk"></div>'+
   '<div id="jackCard"></div><div id="jackHistory"></div><div id="jackWarning"></div>'+
   '<div class="colorChoice"><button id="redJack"></button><button id="blackJack"></button></div></div></div>'+
   '<div id="jackLocks" hidden><button id="hold0"></button><button id="hold1"></button><button id="hold2"></button></div>'+
   '<div class="bonusTrack"><span id="wheelProgress"></span><span id="coinCount" role="status"></span></div>'+
-  '<div class="jackLine">'+L('Mijloc + ambele diagonale','Mitte + beide Diagonalen','Middle + both diagonals')+ ' · 2 '+icon(0)+' ×2'+'</div>'+
+  '<div class="jackLine">'+lineInfo()+'</div>'+
   '<div id="bonusJack" role="status"></div>'+
   '<div id="jackMessage" role="status"></div><div class="jackMeters"><div>'+balance+'<b id="jackBank"></b></div>'+
   '<div>'+L('Câștig','Gewinn','Payout')+'<b id="jackWin"></b></div><div>'+betText+'<b id="stake"></b></div></div>'+
@@ -351,6 +424,9 @@ function openJack(){
   }
   const src=ctx.createBufferSource(),gain=ctx.createGain(),now=ctx.currentTime
   src.buffer=effects.get(kind)
+  if(src.playbackRate&&kind!=='win'&&kind!=='jackpot'){
+   src.playbackRate.value=(kind==='motor'?[1,.82,.96,.72]:[1,.74,1.15,.62])[prefs.theme]
+  }
   src.connect(gain);gain.connect(output)
   gain.gain.setValueAtTime(level,now)
   if(duration){
@@ -389,6 +465,9 @@ function openJack(){
    return
   }
   effect('stop',0,.82+i*.08)
+  if(prefs.theme===1){pulse(455,0,.32,.11);pulse(914,.02,.28,.05);return}
+  if(prefs.theme===2){pulse(375+i*55,0,.09,.13);pulse(520+i*55,.052,.11,.08);return}
+  if(prefs.theme===3){pulse(175,0,.18,.16);pulse(470,.04,.055,.12,true);return}
   pulse(2400,.006,.064,.31,true)
   pulse(490+i*65,.027,.063,.104)
  }
@@ -405,15 +484,24 @@ function openJack(){
   double:L('Patru dublări consecutive','Viermal in Folge verdoppeln','Four doubles in a row'),
   pot:L('Câștigă un jackpot progresiv','Progressiven Jackpot gewinnen','Win a progressive jackpot')
  }
- const prefs={theme:0,volume:30,music:false}
+ const prefs={theme:0,volume:30,music:false,haptics:false}
  try{
   const p=JSON.parse(localStorage.onyxJackPrefs)
   if(Number.isInteger(p.theme)&&themes[p.theme])prefs.theme=p.theme
   if(Number.isInteger(p.volume)&&p.volume>=0&&p.volume<=100)prefs.volume=p.volume
   prefs.music=p.music===true
+  prefs.haptics=p.haptics===true
  }catch{}
+ const canTap=typeof navigator.vibrate==='function'
+ function tap(pattern){
+  if(canTap&&prefs.haptics&&!document.hidden)try{navigator.vibrate(pattern)}catch{}
+ }
  const remember=()=>{try{localStorage.onyxJackPrefs=JSON.stringify(prefs)}catch{}}
  function applyTheme(){
+  labels=namesByTheme[prefs.theme]
+  faces=artwork[prefs.theme]
+  $('.jackPay').innerHTML=table()
+  $('.jackLine').innerHTML=lineInfo()
   document.body.setAttribute('data-jack-theme',String(prefs.theme))
   themes.forEach((_,i)=>$('#jackSkin'+i)?.setAttribute('aria-pressed',String(i===prefs.theme)))
  }
@@ -454,11 +542,17 @@ function openJack(){
    themes.map((name,i)=>'<button id="jackSkin'+i+'"><span aria-hidden="true">'+['♣','☥','✧','★'][i]+'</span>'+name+'</button>').join('')+
    '</div><label><input id="jackMusic" type="checkbox">'+L('Muzică de fundal','Hintergrundmusik','Background music')+'</label>'+
    '<label>'+L('Volum','Lautstärke','Volume')+'<input type="range" min="0" max="100" id="jackVolume"><output id="jackLevel"></output></label>'+
+   (canTap?'<label><input id="jackVibe" type="checkbox">'+L('Vibrații','Vibration','Vibration')+'</label>':'')+
    '<div id="jackAudioError" role="status"></div><b>🏆 '+awardTitle+' · '+trophies.size+'/'+Object.keys(medals).length+'</b>'+
    Object.entries(medals).map(([id,label])=>'<div class="jackMedal'+(trophies.has(id)?' earned">✓ ':'">○ ')+label+'</div>').join('')+'</div>')
   applyTheme()
-  themes.forEach((_,i)=>$('#jackSkin'+i).onclick=()=>{prefs.theme=i;applyTheme();remember()})
+  themes.forEach((_,i)=>$('#jackSkin'+i).onclick=()=>{prefs.theme=i;applyTheme();remember();show();tap(12)})
   const toggle=$('#jackMusic'),volume=$('#jackVolume')
+  if(canTap){
+   const vibe=$('#jackVibe')
+   vibe.checked=prefs.haptics
+   vibe.onchange=()=>{prefs.haptics=vibe.checked;remember();tap(16)}
+  }
   toggle.checked=prefs.music
   toggle.onchange=()=>{
    $('#jackAudioError').textContent=''
@@ -485,18 +579,28 @@ function openJack(){
  let celebration
  function clearPrize(){
   clearTimeout(celebration)
+  prize.classList.remove('cinema')
   prize.hidden=true;prize.innerHTML=''
  }
  function celebrate(){
   clearPrize()
   const ratio=state.win/state.bet
+  const big=ratio>=10||!!state.potWin
+  prize.classList.toggle('cinema',big)
+  tap(big?[32,55,42]:[16,35,16])
   const tier=state.potWin?jackNames[state.tier]:state.win?jackTier(ratio):freeLabel
   const count=!state.win?12:ratio>=50?26:ratio>=20?20:ratio>=10?14:ratio>=5?7:0
   const coins=Array.from({length:count},(_,i)=>
    '<i style="left:'+((i*37+4)%95)+'%;animation-delay:'+((i*71)%480)+'ms;animation-duration:'+(900+i%4*120)+'ms">★</i>').join('')
-  const amount=state.potWin||state.win||state.bonus
-  prize.innerHTML=coins+'<strong>'+tier+'<b>+'+fmt(amount)+'</b></strong>'
+  const amount=state.win+(state.potWin||0)||state.bonus
+  prize.innerHTML=coins+'<strong>'+tier+'<b>+'+fmt(amount)+'</b></strong>'+
+   (big?'<button type="button">'+L('Continuă','Weiter','Continue')+'</button>':'')
   prize.hidden=false
+  if(big&&prize.querySelector){
+   const skip=prize.querySelector('button')
+   skip.onclick=clearPrize
+   skip.focus?.({preventScroll:true})
+  }
   if(state.win&&count&&typeof requestAnimationFrame==='function'&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
    const meter=prize.querySelector('b'),start=performance.now()
    const frame=now=>{
@@ -507,7 +611,7 @@ function openJack(){
    }
    requestAnimationFrame(frame)
   }
-  celebration=setTimeout(clearPrize,state.bonus||ratio>=10?1900:1000)
+  celebration=setTimeout(clearPrize,big?2400:state.bonus?1900:850)
  }
  function renderChoice(){
   const showActions=!!state.risk&&!busy
@@ -712,15 +816,16 @@ function openJack(){
   $('#spin').textContent=state.free?L('Rotire gratuită','Freispiel','Free spin'):state.bank?spinText:reset
   renderChoice();bonusControls()
  }
- function stopped(i){
-  return '<div class="jackStrip">'+state.grid[i].map(icon).join('')+'</div>'+stickyLayer(state.sticky,i,false)+
+ function stopped(i,mask=0){
+  return '<div class="jackStrip">'+state.grid[i].map((n,row)=>mask&cellBit(i,row)?icon(n).replace('<svg ','<svg class="jackHit" '):icon(n)).join('')+'</div>'+stickyLayer(state.sticky,i,false)+
    (state.coinColumn===i&&state.sector==null&&state.chest==null?'<span class="jackCoin" aria-hidden="true">★</span>':'')
  }
  function show(){
   music.scene(state.free||state.respin||state.wheel||state.boxes||state.cardMode)
   notify()
   if(!state.free&&!state.risk&&!state.respin&&!state.wheel&&!state.boxes&&state.bank<state.bet)state.bet=jackBets.filter(n=>n<=state.bank).pop()||1
-  reels.forEach((el,i)=>el.innerHTML=stopped(i))
+  const mask=jackHits(state)
+  reels.forEach((el,i)=>el.innerHTML=stopped(i,mask))
   $('#jackBank').textContent=fmt(state.bank-state.risk)
   $('#jackWin').textContent=fmt(state.win+(state.potWin||0))
   state.pots.forEach((amount,i)=>$('#pool'+i).textContent=fmt(amount))
@@ -783,6 +888,7 @@ function openJack(){
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
   // Read the pre-spin counter so the last free spin keeps the bonus sound.
   const freeSpin=old.free>0&&!old.respin
+  tap(10)
   reelSound(reduced,freeSpin,old.respin?old.held:[])
   reels.forEach((el,i)=>{
    const ms=reduced?120:reelMs(i)
@@ -799,7 +905,7 @@ function openJack(){
    }
    setTimeout(()=>{
     el.innerHTML=stopped(i)
-    if(reduced?i===2:!held)brake(freeSpin,i)
+    if(reduced?i===2:!held){brake(freeSpin,i);tap(8)}
     if(i===2){
      busy=false;root.classList.remove('jackRunning');show()
      if(state.coinColumn>=0){if(!state.win)clink(.12);$('#coinCount').animate?.([{transform:'scale(1.12)'},{transform:'scale(1)'}],{duration:reduced?0:380})}
@@ -820,21 +926,21 @@ function openJack(){
   'Începi cu 1.000 de fise virtuale. Alege miza cu − și +, apoi apasă Rotește. O singură miză acoperă rândul central și ambele diagonale. Câștigurile de pe linii diferite se adună.',
   'Du startest mit 1.000 virtuellen Chips. Wähle mit − und + den Einsatz und drücke Drehen. Ein Einsatz gilt für die mittlere Reihe und beide Diagonalen. Gewinne auf mehreren Linien werden addiert.',
   'Start with 1,000 virtual chips. Set your bet with − and +, then tap Spin. One stake covers the middle row and both diagonals. Wins on different lines add up.')+'</p><p>'+L(
-  'Trei simboluri identice plătesc miza înmulțită cu valoarea afișată. Exact două cireșe pe aceeași linie plătesc dublu. Plata include miza. La zero fise poți începe un joc nou gratuit.',
-  'Drei gleiche Symbole zahlen den Einsatz mal dem angezeigten Faktor. Genau zwei Kirschen auf derselben Linie zahlen doppelt. Der Einsatz ist enthalten. Bei null Chips kannst du kostenlos neu starten.',
-  'Three matching symbols pay the displayed multiple of your bet. Exactly two cherries on the same line pay double. Payouts include the stake. At zero chips you can start a new game for free.')+'</p><p>'+L(
-  'WILD înlocuiește un fruct sau un șapte, dar nu SCATTER. Trei WILD pe o linie plătesc ×100. Fiecare poziție are 3% șanse de WILD și 8% de SCATTER.',
-  'WILD ersetzt Früchte oder die Sieben, aber kein SCATTER. Drei WILD auf einer Linie zahlen ×100. Pro Feld gilt 3 % WILD und 8 % SCATTER.',
-  'WILD replaces any fruit or seven, but never SCATTER. Three WILDs on a line pay ×100. Each cell has a 3% chance of WILD and 8% of SCATTER.')+'</p><p>'+L(
+  'Trei simboluri identice plătesc miza înmulțită cu valoarea afișată. Exact două simboluri „'+labels[0]+'“ pe aceeași linie plătesc dublu. Plata include miza. La zero fise poți începe un joc nou gratuit.',
+  'Drei gleiche Symbole zahlen den Einsatz mal dem angezeigten Faktor. Genau zwei Symbole „'+labels[0]+'“ auf derselben Linie zahlen doppelt. Der Einsatz ist enthalten. Bei null Chips kannst du kostenlos neu starten.',
+  'Three matching symbols pay the displayed multiple of your bet. Exactly two “'+labels[0]+'” symbols on the same line pay double. Payouts include the stake. At zero chips you can start a new game for free.')+'</p><p>'+L(
+  'WILD înlocuiește orice simbol de bază, dar nu SCATTER. Trei WILD pe o linie plătesc ×100. Fiecare poziție are 3% șanse de WILD și 8% de SCATTER.',
+  'WILD ersetzt alle Grundsymbole, aber kein SCATTER. Drei WILD auf einer Linie zahlen ×100. Pro Feld gilt 3 % WILD und 8 % SCATTER.',
+  'WILD replaces any base symbol, but never SCATTER. Three WILDs on a line pay ×100. Each cell has a 3% chance of WILD and 8% of SCATTER.')+'</p><p>'+L(
   'Oriunde pe grilă, 3, 4 sau 5+ simboluri SCATTER oferă 5, 10 sau 15 rotiri gratuite. Le pornești pe rând, la miza fixată când ai obținut bonusul. Poți câștiga rotiri suplimentare și în timpul bonusului.',
   '3, 4 oder mindestens 5 SCATTER auf dem Feld geben 5, 10 oder 15 Freispiele. Starte sie einzeln zum ursprünglichen Einsatz. Weitere Freispiele können hinzukommen.',
   '3, 4 or 5+ SCATTERs anywhere award 5, 10 or 15 free spins. Start each spin manually at the original bet. More free spins can be awarded during the bonus.')+'</p><p>'+L(
   'Sticky Wild · Simbolurile WILD de pe rotirea care acordă SCATTER și cele apărute în timpul rotirilor gratuite rămân pe loc până la finalul seriei, inclusiv la prelungire.',
   'Sticky Wild · WILD-Symbole beim SCATTER-Bonus und während der Freispiele bleiben bis zum Ende der Serie einschließlich Verlängerungen stehen.',
   'Sticky Wild · WILDs on the SCATTER trigger and during free spins stay fixed until the series ends, including extensions.')+'</p><p>'+L(
-  'La fiecare rotire cu miză care aduce cireșe pe rândul central primești o monedă, indiferent câte cireșe apar. La 10 monede alegi un cufăr din cinci. Premiile sunt 25, 50 sau 100 de fise, 3 sau 5 rotiri gratuite. Premiul se acordă automat.',
-  'Pro bezahlter Drehung mit Kirschen in der mittleren Reihe erhältst du eine Münze. Bei 10 Münzen wählst du eine von fünf Truhen. Du erhältst automatisch 25, 50 oder 100 Chips oder 3 oder 5 Freispiele.',
-  'Each paid spin with cherries in the middle row earns one coin. At 10 coins, choose one of five chests. You automatically receive 25, 50 or 100 chips, or 3 or 5 free spins.')+'</p><p>'+L(
+  'La fiecare rotire cu miză care aduce simbolul „'+labels[0]+'“ pe rândul central primești o monedă, chiar dacă apare de mai multe ori. La 10 monede alegi un cufăr din cinci. Premiile sunt 25, 50 sau 100 de fise, 3 sau 5 rotiri gratuite. Premiul se acordă automat.',
+  'Pro bezahlter Drehung mit dem Symbol „'+labels[0]+'“ in der mittleren Reihe erhältst du eine Münze. Bei 10 Münzen wählst du eine von fünf Truhen. Du erhältst automatisch 25, 50 oder 100 Chips oder 3 oder 5 Freispiele.',
+  'Each paid spin with “'+labels[0]+'” in the middle row earns one coin. At 10 coins, choose one of five chests. You automatically receive 25, 50 or 100 chips, or 3 or 5 free spins.')+'</p><p>'+L(
   'La fiecare 15 rotiri cu miză primești roata bonus. × multiplică miza, FS adaugă rotiri gratuite. Premiile roții intră direct în sold. Dacă ai doi șeptari pe o linie fără niciun câștig sau bonus SCATTER, păstrezi 1–2 role și reînvârți restul gratuit o dată.',
   'Nach 15 bezahlten Drehungen gibt es das Bonusrad. × multipliziert den Einsatz, FS gibt Freispiele. Radgewinne werden direkt gutgeschrieben. Zwei Siebenen auf einer Linie ohne Gewinn oder SCATTER-Bonus erlauben einmaliges kostenloses Nachdrehen mit 1–2 gehaltenen Walzen.',
   'Every 15 paid spins unlock the wheel. × pays a multiple of the bet, FS adds free spins. Wheel awards are banked automatically. Two sevens on a line with no payout or SCATTER bonus let you hold 1–2 reels and respin the rest once for free.')+'</p><p>'+L(
