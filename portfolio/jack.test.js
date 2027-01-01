@@ -281,7 +281,7 @@ test('Jack bonus awards require actual events',()=>{
   ['free','wild','pair','double','pot'])
 })
 
-test('Jack mechanical effects fit their playback windows without clipping',()=>{
+test('Jack arcade effects fit their playback windows without clipping',()=>{
  const {jackEffect}=require('./public/Games/jack')
  for(const rate of [44100,48000]){
   for(const [kind,duration] of [['motor',1.5],['stop',.21],['jackpot',1.9]]){
@@ -290,6 +290,18 @@ test('Jack mechanical effects fit their playback windows without clipping',()=>{
    assert.ok(samples.every(x=>Math.abs(x)<1))
    assert.ok(samples.some(x=>Math.abs(x)>.05))
    if(kind!=='motor')assert.ok(Math.abs(samples.at(-1))<.01)
+  }
+ }
+})
+
+test('Retro reel stays in the low register at phone and desktop sample rates',()=>{
+ const {jackEffect}=require('./public/Games/jack')
+ for(const rate of [44100,48000]){
+  const samples=jackEffect('motor',rate)
+  for(let i=0;i<14;i++){
+   const segment=samples.subarray(i*rate/10,(i+1)*rate/10)
+   const cycles=segment.reduce((n,x,k)=>n+Number(x>0&&segment[k-1]<=0),0)
+   assert.ok(cycles>=12&&cycles<=28)
   }
  }
 })

@@ -129,21 +129,27 @@ function jackChoice(state,action,random=Math.random){
 function jackTier(ratio){
  return ratio>=50?'JACKPOT':ratio>=20?'MEGA WIN':ratio>=10?'BIG WIN':ratio>=5?'NICE WIN':'WIN'
 }
-// Render original mechanical effects once per audio context. The same reel
+// Render original arcade effects once per audio context. The same reel
 // buffer is trimmed at each column's animation deadline.
 function jackEffect(kind,rate){
  const duration={motor:1.5,stop:.21,jackpot:1.9}[kind]
  const data=new Float32Array(Math.ceil(rate*duration))
  const tau=2*Math.PI
  if(kind==='motor'){
-  let phase=0,low=0,mid=0
+  // 8-bit pulse and triangle, with a two-stage low-pass to soften the edges.
+  const alpha=1-Math.exp(-tau*820/rate)
+  let phase=0,tick=0,low=0,soft=0
   for(let i=0;i<data.length;i++){
-   const t=i/rate,noise=Math.random()*2-1
-   low+=.032*(noise-low)
-   mid+=.22*(noise-mid)
-   phase+=tau*(77+62*(1-Math.exp(-t*18))+2*Math.sin(t*35))/rate
-   const vibration=.85+.15*Math.sin(phase/6)
-   data[i]=Math.min(1,t*28)*vibration*(.043*Math.sin(phase)+.022*Math.sin(phase*2.02)+.26*low+.09*mid)
+   const t=i/rate,speed=(1-Math.exp(-t*14))*(1-.52*Math.max(0,(t-.78)/.72)**2)
+   tick=(tick+(9+9*speed)/rate)%1
+   const hz=132+12*Math.round(7*speed)+18*Math.floor((1-tick)*4)
+   phase=(phase+hz/rate)%1
+   const wave=.58*(1-4*Math.abs(phase-.5))+.42*(phase<.5?1:-1)
+   const sample=Math.round(127*wave)/127
+   low+=alpha*(sample-low)
+   soft+=alpha*(low-soft)
+   const envelope=.16+.84*Math.sin(Math.PI*tick)**2
+   data[i]=.16*soft*envelope*Math.min(1,t*100)
   }
   return data
  }
@@ -373,15 +379,7 @@ function openJack(){
    }
    return
   }
-  pulse(310,0,.13,.23)
-  pulse(3200,.014,.09,.38,true)
-  if(reduced)return
-  effect('motor',end,.55+.15*moving.length)
-  for(let t=.032;t<end-.04;t+=.033+.028*(t/end)**4){
-   const strength=.48+.17*moving.filter(i=>reelMs(i)>1000*t).length
-   pulse(2800+Math.random()*600,t,.029,.21*strength,true)
-   pulse(720+Math.random()*80,t,.022,.063*strength)
-  }
+  effect('motor',reduced ? .12 : end,.55+.15*moving.length)
  }
  function brake(freeSpin,i){
   if(freeSpin){
