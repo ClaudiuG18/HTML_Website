@@ -26,3 +26,11 @@ Nginx trebuie să direcționeze /Games și toate subrutele sale către Express, 
 ## Limite
 
 Invitația conține codul camerei. Oricine are codul poate intra înainte de start, până la patru persoane. În timpul partidei nu mai sunt admiși jucători noi. Ieșirea explicită renunță la loc. La închiderea filei se poate pierde sesiunea. Istoricul nu pune pe pauză partida online. Serverul avansează la cererile clienților conectați. Fără clienți jocul nu avansează în fundal. Camerele expiră după două ore de inactivitate, iar datele expirate se curăță la crearea altor camere. Fiecare client își alege limba.
+
+## Pauză și avatar
+
+Fiecare persoană are o pauză de cinci minute pe partidă până la 21. Butonul este disponibil și când joacă altcineva. Confirmarea este obligatorie. Serverul suspendă mutările, NPC-urile și timpul de afișare al levatei. Toți văd cine a cerut pauza și timpul rămas. Doar inițiatorul poate relua mai devreme. Ieșirea explicită a acestuia reia jocul. La expirare, prima sincronizare reia automat partida. O partidă nouă resetează pauzele.
+
+Alege Avatar înainte de a crea camera sau de a intra. Poți schimba sau elimina poza și din cameră sau de la masă. Browserul decupează central imaginea la 144 × 144 și trimite un JPEG redus. Alege o imagine de până la 25 MB pe care browserul o poate deschide. Dacă HEIC nu este acceptat, folosește JPEG sau PNG. Serverul verifică miniatura cu sharp și o recodifică fără metadate. Miniatura se păstrează în cruce.db pentru sesiunea din cameră. Se șterge când o elimini, ieși explicit sau camera este curățată după expirare.
+
+Include și cruce-avatar.js la publicare, lângă cruce-rooms.js. Ruta POST acceptă acum maximum 36 KB pentru a permite încărcarea miniaturilor.

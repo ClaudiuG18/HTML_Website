@@ -50,3 +50,23 @@ body.inLobby #cruce,body.inLobby #stats{display:none}
 .cross .uc{flex-shrink:0}
 #roomNote:empty{display:none}
 @media(max-width:500px){.roomPanel{padding:16px}.roomSeat strong{font-size:14px}.cross .cn{max-width:78vw}.cross .prompt{max-width:96vw;overflow-wrap:anywhere}.cross .played{min-width:0}.cross .played span{max-width:17vw;overflow:hidden;text-overflow:ellipsis}}
+#roomBar:not([hidden]){flex-wrap:wrap;gap:7px}
+#roomBar .breakBanner{order:5;flex-basis:100%;display:flex;justify-content:center;align-items:center;gap:12px;padding:8px;background:#082823;color:#f8d793;border-block:1px solid #e8c07355}
+#remaining{font:bold 23px monospace;font-variant-numeric:tabular-nums;color:#fff4dc}
+.cross .portrait{width:36px;height:36px;flex:none;border-radius:50%;object-fit:cover;border:1px solid #ffdc97;vertical-align:middle;background:#105245;color:#ffe0a2;display:inline-grid;place-items:center;font:bold 17px Georgia}
+.cross .cn .portrait{display:grid;margin:0 auto 4px}
+.cross .cp:has(.portrait) .cn{padding:5px 10px}
+.cross .arena:has(.portrait){min-height:calc(var(--card)*3 + 214px)}
+.photoPicker{text-align:center}
+.photoPicker button[hidden]{display:none}
+.photoPicker .photoSample .portrait{width:120px;height:120px;margin:12px auto 0;font-size:52px}
+.photoPicker [role=status]{color:#ffcb98}
+@media(max-width:550px){
+ #roomBar button{padding:0 8px;font-size:12px}
+ #roomBar b{font-size:12px}
+ .cross .portrait{width:28px;height:28px;font-size:14px}
+ .cross .cp:has(.portrait) .cn{padding:4px 6px}
+ .cross .arena:has(.portrait){min-height:calc(var(--card)*3 + 174px)}
+ #roomBar .breakBanner{gap:7px}
+ #remaining{font-size:19px}
+}

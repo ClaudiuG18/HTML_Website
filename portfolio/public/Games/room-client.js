@@ -16,6 +16,110 @@ const rooms=(()=>{
  let session,view,timer,busy=false,controller
  const btn=(id,label,style='')=>'<button type="button" class="'+style+'" id="'+id+'">'+label+'</button>'
  const storage=(key,v)=>{try{if(v===undefined)return sessionStorage.getItem(key);if(!v)sessionStorage.removeItem(key);else sessionStorage.setItem(key,v)}catch{}}
+ const photos=new Map()
+ const photoLabel=L('Avatar','Profilbild','Avatar')
+ const pauseLabel=L('Pauză','Pause','Pause')
+ const photoError=L('Nu pot deschide poza. Încearcă un JPG sau PNG de maximum 25 MB.','Foto nicht lesbar. Bitte JPG oder PNG bis 25 MB wählen.','Cannot read the photo. Try a JPG or PNG up to 25 MB.')
+ let draft=null,ticker,deadline=0
+ function portrait(v,i){
+  const seat=v.seats[i],src=seat?.online&&photos.get(seat.photo)
+  return src?'<img class="portrait" alt="" src="'+src+'">':'<i class="portrait" aria-hidden="true">'+(seat?.online?seat.name[0].toUpperCase():'♠')+'</i>'
+ }
+ async function thumbnail(file){
+  if(!file||file.size>25*1024*1024||file.type==='image/svg+xml')throw Error()
+  const src=URL.createObjectURL(file)
+  try{
+   const img=new Image()
+   img.src=src
+   await img.decode()
+   const w=img.naturalWidth,h=img.naturalHeight,size=Math.min(w,h)
+   if(!size)throw Error()
+   const canvas=document.createElement('canvas')
+   canvas.width=canvas.height=144
+   const context=canvas.getContext('2d')
+   context.fillStyle='#153c37'
+   context.fillRect(0,0,144,144)
+   context.drawImage(img,(w-size)/2,(h-size)/2,size,size,0,0,144,144)
+   for(const quality of [.86,.7,.5]){
+    const jpg=canvas.toDataURL('image/jpeg',quality)
+    if(jpg.startsWith('data:image/jpeg;base64,')&&jpg.length<=32768)return jpg
+   }
+   throw Error()
+  }finally{URL.revokeObjectURL(src)}
+ }
+ function editPhoto(){
+  const modal=document.createElement('dialog')
+  modal.className='photoPicker'
+  modal.innerHTML='<h2>'+photoLabel+'</h2><div class="photoSample"></div><p>'+
+   L('Doar miniatura va fi trimisă și văzută de jucătorii din cameră.','Nur das Miniaturbild wird gesendet und den Spielern im Raum angezeigt.','Only the thumbnail is sent and shown to players in the room.')+
+   '</p><input hidden type="file" accept="image/*">'+btn('pickPhoto',L('Alege o fotografie','Foto auswählen','Choose a photo'))+
+   btn('removePhoto',L('Elimină avatarul','Bild entfernen','Remove photo'))+'<div role="status"></div>'+
+   btn('applyPhoto',L('Salvează','Speichern','Save'),'primary')+btn('cancelPhoto',L('Anulează','Abbrechen','Cancel'))
+  document.body.append(modal)
+  let current=session?photos.get(view?.seats[view.me]?.photo)||null:draft
+  const picker=modal.querySelector('input'),status=modal.querySelector('[role=status]')
+  const preview=()=>{
+   modal.querySelector('.photoSample').innerHTML=current?'<img class="portrait" alt="" src="'+current+'">':'<i class="portrait">♠</i>'
+   $('#removePhoto').hidden=!current
+  }
+  $('#pickPhoto').onclick=()=>picker.click()
+  picker.onchange=async()=>{
+   if(!picker.files.length)return
+   const save=$('#applyPhoto'),pick=$('#pickPhoto'),remove=$('#removePhoto')
+   save.disabled=pick.disabled=remove.disabled=true
+   status.textContent='…'
+   try{current=await thumbnail(picker.files[0]);if(modal.open)preview();status.textContent=''}
+   catch{status.textContent=photoError}
+   finally{save.disabled=pick.disabled=remove.disabled=false;picker.value=''}
+  }
+  $('#removePhoto').onclick=()=>{current=null;status.textContent='';preview()}
+  $('#applyPhoto').onclick=()=>{
+   if(session)send('avatar',{avatar:current})
+   else{
+    draft=current
+    $('#draftPhoto').innerHTML=draft?'<img class="portrait" alt="" src="'+draft+'">':''
+   }
+   modal.close()
+  }
+  $('#cancelPhoto').onclick=()=>modal.close()
+  modal.onclose=()=>modal.remove()
+  preview();modal.showModal()
+ }
+ function updateClock(){
+  const el=$('#remaining')
+  if(!el)return
+  const seconds=Math.max(0,Math.ceil((deadline-Date.now())/1000))
+  el.textContent=String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0')
+ }
+ function breakControls(v){
+  if(v.game.phase==='over')return ''
+  if(!v.pause)return btn('pauseMatch',v.used?L('Pauză folosită','Pause genutzt','Break used'):pauseLabel+' · 5 min')
+  return '<div class="breakBanner"><b>'+pauseLabel+' · '+v.pause.name+'</b><time id="remaining"></time>'+
+   (v.pause.by===v.me?btn('resumeMatch',L('Reia jocul','Fortsetzen','Resume'),'primary'):'')+'</div>'
+ }
+ function bindBreak(v){
+  if(v.pause){
+   deadline=Date.now()+v.pause.remaining
+   updateClock()
+   ticker=setInterval(updateClock,250)
+   if(v.pause.by===v.me)$('#resumeMatch').onclick=()=>send('resume')
+  }else if(v.game.phase!=='over'){
+   $('#pauseMatch').disabled=v.used
+   $('#pauseMatch').onclick=()=>{
+    const ask=document.createElement('dialog')
+    ask.id='breakPrompt'
+    ask.innerHTML='<h2>'+pauseLabel+' · 5 min</h2><p>'+L('Vrei să oprești jocul pentru toți timp de 5 minute? Ai o singură pauză pe partidă.','Möchtest du das Spiel für alle 5 Minuten pausieren? Du hast eine Pause pro Partie.','Pause the game for everyone for 5 minutes? You have one break per match.')+'</p>'+
+     btn('approveBreak',L('Da, iau pauză','Ja, Pause starten','Yes, start break'),'primary')+
+     btn('cancelBreak',L('Anulează','Abbrechen','Cancel'))
+    document.body.append(ask)
+    ask.onclose=()=>ask.remove()
+    $('#cancelBreak').onclick=()=>ask.close()
+    $('#approveBreak').onclick=()=>{ask.close();send('pause')}
+    ask.showModal()
+    $('#cancelBreak').focus()
+   }
+  }
+ }
  function roomURL(code){
   const u=new URL(location.href)
   u.searchParams.delete('lang');u.searchParams.delete('from')
@@ -23,6 +127,7 @@ const rooms=(()=>{
   return u
  }
  function solo(){
+  if(ticker)clearInterval(ticker)
   clearTimeout(timer);controller?.abort()
   storage('cruceRoom','')
   location.replace(roomURL(''))
@@ -32,17 +137,20 @@ const rooms=(()=>{
   if(el)el.textContent=message
  }
  function setup(code=''){
+  if(ticker)clearInterval(ticker)
+  draft=null
   cruce.pause()
   document.body.classList.add('inLobby')
   lobby().hidden=false
   bar().hidden=true
   lobby().innerHTML='<div class="roomPanel"><small>CRUCE · 2 × 2</small><h2>Multiplayer</h2><p>'+
    L('Invită până la 3 prieteni. Locurile libere sunt completate de NPC la start.','Lade bis zu 3 Freunde ein. Freie Plätze übernehmen beim Start Bots.','Invite up to 3 friends. Bots fill empty seats at the start.')+
-   '</p><label>'+L('Numele tău','Dein Name','Your name')+'<input id="nick" autocomplete="nickname" maxlength="14"></label><label>'+
+   '</p>'+btn('editPhoto','<span id="draftPhoto"></span>'+photoLabel)+'<label>'+L('Numele tău','Dein Name','Your name')+'<input id="nick" autocomplete="nickname" maxlength="14"></label><label>'+
    L('Codul camerei','Raumcode','Room code')+'<input id="roomCode" maxlength="8" autocapitalize="characters" placeholder="XXXXXXXX"></label>'+
    btn('joinRoom',L('Intră în cameră','Raum beitreten','Join room'),code?'primary':'')+
    btn('createRoom',L('Creează cameră','Raum erstellen','Create room'),code?'':'primary')+
    '<p role="status" id="roomNote"></p>'+btn('backSolo',L('Joc solo','Einzelspieler','Solo game'))+'</div>'
+  $('#editPhoto').onclick=editPhoto
   $('#nick').value=storage('cruceName')||''
   $('#roomCode').value=code
   $('#backSolo').onclick=solo
@@ -51,26 +159,31 @@ const rooms=(()=>{
    const name=$('#nick').value.trim(),code=$('#roomCode').value.trim().toUpperCase()
    if(!name)return notice(errors.name)
    if(op==='join'&&!/^[A-Z2-9]{8}$/.test(code))return notice(errors.missing)
-   storage('cruceName',name);send(op,{name,code})
+   storage('cruceName',name);send(op,{name,code,avatar:draft})
   }
  }
- const team=(v,i)=>[i,(i+2)%4].map(k=>'<div class="roomSeat"><strong>'+seatName(v,k)+'</strong><span>'+
+ const team=(v,i)=>[i,(i+2)%4].map(k=>'<div class="roomSeat">'+portrait(v,k)+'<strong>'+seatName(v,k)+'</strong><span>'+
  (k===v.me?L('Tu','Du','You'):k===v.host?L('Gazdă','Host','Host'):v.seats[k]?L('Conectat','Online','Online'):'NPC')+'</span>'+
  (v.me===v.host&&k%2!==v.me%2?'<button data-switch="'+k+'">'+L('Schimbă','Tauschen','Swap')+'</button>':'')+'</div>').join('')
  const seatName=(v,i)=>v.seats[i]?.online?v.seats[i].name:'NPC '+(i+1)
  function show(v){
+  if(ticker)clearInterval(ticker)
+  if(v.pause||v.used||v.game?.phase==='over')document.querySelector('#breakPrompt')?.close?.()
+  for(const s of v.seats)if(s?.image)photos.set(s.photo,s.image)
+  for(const key of photos.keys())if(!v.seats.some(s=>s?.photo===key))photos.delete(key)
   const host=v.me===v.host,count=v.seats.filter(Boolean).length
   if(v.game){
-   lobby().hidden=true
+   lobby().hidden=true;lobby().innerHTML=''
    bar().hidden=false
    document.body.classList.remove('inLobby')
-   bar().innerHTML='<b>'+roomWord+' · '+v.code+'</b><span role="status" id="roomNote"></span>'+btn('exitRoom',quit)
-   cruce.remote(v.game,[0,1,2,3].map(k=>seatName(v,(v.me+k)%4)),host)
+   bar().innerHTML='<b>'+roomWord+' · '+v.code+'</b><span role="status" id="roomNote"></span>'+btn('editPhoto',photoLabel)+breakControls(v)+btn('exitRoom',quit)
+   bindBreak(v)
+   cruce.remote(v.game,[0,1,2,3].map(k=>seatName(v,(v.me+k)%4)),host,[0,1,2,3].map(k=>portrait(v,(v.me+k)%4)),!!v.pause)
   }else{
    cruce.pause();bar().hidden=true;lobby().hidden=false
    document.body.classList.add('inLobby')
    lobby().innerHTML='<div class="roomPanel"><small>'+roomWord+' · '+count+'/4</small><h2>'+v.code+'</h2>'+
-    btn('shareRoom',L('Copiază invitația','Einladungslink kopieren','Copy invite link'))+
+    btn('editPhoto',photoLabel)+btn('shareRoom',L('Copiază invitația','Einladungslink kopieren','Copy invite link'))+
     '<input id="invite" readonly hidden><h3>'+L('Echipa ta','Dein Team','Your team')+'</h3>'+team(v,v.me)+
     '<h3>'+L('Adversari','Gegner','Opponents')+'</h3>'+team(v,(v.me+1)%4)+
     '<p role="status" id="roomNote"></p>'+
@@ -87,6 +200,7 @@ const rooms=(()=>{
     lobby().querySelectorAll('[data-switch]').forEach(el=>el.onclick=()=>send('switch',{n:+el.dataset.switch}))
    }
   }
+  $('#editPhoto').onclick=editPhoto
   $('#exitRoom').onclick=()=>{if(!v.game||confirm(L('Părăsești partida? Un NPC îți va lua locul.','Spiel verlassen? Ein Bot übernimmt deinen Platz.','Leave the game? A bot will take your seat.')))send('leave')}
  }
  async function send(op,data={}){
@@ -98,13 +212,13 @@ const rooms=(()=>{
   busy=op
   const limit=setTimeout(()=>request.abort(),8000)
   try{
-   const response=await fetch('/Games/Cruce/room',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,...session,rev:view?.rev,...data}),signal:request.signal})
+   const response=await fetch('/Games/Cruce/room',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,...session,rev:view?.rev,known:[...photos.keys()],...data}),signal:request.signal})
    const result=await response.json()
    if(controller!==request)return
    if(!response.ok){
     if(['session','missing'].includes(result.error)&&session){session=null;view=null;storage('cruceRoom','');setup()}
-    if(['turn','stale','host'].includes(result.error)){view=null;return}
-    notice(errors[result.error]||errors.network);return
+    if(['turn','stale','host','paused','unavailable'].includes(result.error)){view=null;return}
+    notice(result.error==='avatar'?photoError:errors[result.error]||errors.network);return
    }
    if(result.left){session=null;solo();return}
    if(result.token){
@@ -112,7 +226,8 @@ const rooms=(()=>{
     storage('cruceRoom',JSON.stringify(session))
     history.replaceState(null,'',roomURL(session.code))
    }
-   if(!result.same){show(result);view=result}
+   if(result.same&&result.remaining)deadline=Date.now()+result.remaining
+   if(!result.same){show(result);view=result;draft=null}
    else if($('#roomNote')?.textContent===errors.network)notice('')
   }catch{
    if(controller===request){

@@ -60,12 +60,16 @@ app.get("/sitemap.xml", (_, res) => {
 const rooms = require("./cruce-rooms").createService(path.join(root, "cruce.db"));
 const roomLimit = rateLimit({ windowMs: 60000, limit: 900 });
 const joinLimit = rateLimit({ windowMs: 60000, limit: 40 });
-app.post("/Games/Cruce/room", roomLimit, express.json({ limit: "1kb" }),
-  (req, res, next) => ["create", "join"].includes(req.body?.op) ? joinLimit(req,res,next) : next(),
-  (req, res, next) => {
+app.post("/Games/Cruce/room", roomLimit, express.json({ limit: "36kb" }),
+  (req, res, next) => ["create", "join", "avatar"].includes(req.body?.op) ? joinLimit(req,res,next) : next(),
+  async (req, res, next) => {
     res.set("Cache-Control", "no-store");
     if (!req.is("application/json") || req.get("Sec-Fetch-Site") === "cross-site")
       return res.status(403).json({error:"invalid"});
+    if (req.body?.avatar != null) {
+      try { req.body.avatar = await require("./cruce-avatar")(req.body.avatar); }
+      catch { return res.status(400).json({error:"avatar"}); }
+    }
     try { res.json(rooms.request(req.body)); }
     catch (e) {
       if (e.codeName) return res.status(400).json({error:e.codeName});
