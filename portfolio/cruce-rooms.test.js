@@ -187,3 +187,20 @@ test('avatars are normalized, room scoped, cached, replaced and removable',async
  assert.equal(send(0).seats[v.me].photo,null)
  assert.equal(send(0).seats[v.me].image,undefined)
 })
+
+test('ten rooms allow joins and play but block creation until a room empties or expires',t=>{
+ const {db,clients,send,start,tick}=setup(t,1)
+ const create=()=>db.request({op:'create',name:'Host'})
+ const others=Array.from({length:9},create)
+ assert.throws(create,/busy/)
+ db.request({op:'join',code:clients[0].code,name:'Guest'})
+ assert.ok(start().game)
+ assert.ok(send(0).game)
+ assert.throws(create,/busy/)
+ const {code,token}=others[0]
+ db.request({op:'leave',code,token})
+ assert.ok(create().code)
+ assert.throws(create,/busy/)
+ tick(7200001)
+ assert.ok(create().code)
+})

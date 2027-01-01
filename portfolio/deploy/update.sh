@@ -47,11 +47,15 @@ const post=async data=>{
   method:"POST",headers:{"Content-Type":"application/json"},
   body:JSON.stringify(data),signal:AbortSignal.timeout(4000)
  })
+ const result=await response.json()
+ if(data.op==="create" && response.status===400 && result.error==="busy")return null
  if(!response.ok)throw Error("HTTP "+response.status)
- return response.json()
+ return result
 }
 ;(async()=>{
- const {code,token}=await post({op:"create",name:"DeployCheck"})
+ const room=await post({op:"create",name:"DeployCheck"})
+ if(!room){console.log("Toate camerele sunt ocupate. API-ul a răspuns, testul de creare a fost omis.");return}
+ const {code,token}=room
  if(!code||!token)throw Error("Camera de test nu a pornit")
  const result=await post({op:"leave",code,token})
  if(!result.left)throw Error("Camera de test nu s-a închis")

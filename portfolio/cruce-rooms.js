@@ -2,6 +2,7 @@
 const {randomInt, randomBytes}=require('node:crypto')
 const {DatabaseSync}=require('node:sqlite')
 const rules=require('./public/Games/cruce-rules')
+const MAX_ROOMS=10
 const BREAK_MS=300_000
 const GRACE=30_000, LIFETIME=2*60*60*1000
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -42,7 +43,7 @@ function createService(file,clock=Date.now){
   requireRoom(['create','join','sync','start','switch','play','leave','pause','resume','avatar'].includes(op),'invalid')
   if(op==='create'){
    db.prepare('DELETE FROM rooms WHERE expires<=?').run(now)
-   requireRoom(db.prepare('SELECT count(*) AS n FROM rooms').get().n<500,'busy')
+   requireRoom(db.prepare('SELECT count(*) AS n FROM rooms').get().n<MAX_ROOMS,'busy')
    do{code=Array.from({length:8},()=>alphabet[randomInt(alphabet.length)]).join('')}while(read.get(code,now))
    room={code,host:0,rev:0,seats:[null,null,null,null],changed:now}
   }else{

@@ -25,7 +25,7 @@ Nginx trebuie să direcționeze /Games și toate subrutele sale către Express, 
 
 ## Limite
 
-Invitația conține codul camerei. Oricine are codul poate intra înainte de start, până la patru persoane. În timpul partidei nu mai sunt admiși jucători noi. Ieșirea explicită renunță la loc. La închiderea filei se poate pierde sesiunea. Istoricul nu pune pe pauză partida online. Serverul avansează la cererile clienților conectați. Fără clienți jocul nu avansează în fundal. Camerele expiră după două ore de inactivitate, iar datele expirate se curăță la crearea altor camere. Fiecare client își alege limba.
+Serverul acceptă cel mult 10 camere de Cruce simultan, inclusiv cele în așteptare. La limită poți intra în camere existente cu locuri libere sau poți juca local. Invitația conține codul camerei. Oricine are codul poate intra înainte de start, până la patru persoane. În timpul partidei nu mai sunt admiși jucători noi. Ieșirea explicită renunță la loc. La închiderea filei se poate pierde sesiunea. Istoricul nu pune pe pauză partida online. Serverul avansează la cererile clienților conectați. Fără clienți jocul nu avansează în fundal. Camerele expiră după două ore de inactivitate, iar datele expirate se curăță la crearea altor camere. Fiecare client își alege limba.
 
 ## Pauză și avatar
 

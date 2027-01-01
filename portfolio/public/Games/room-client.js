@@ -10,7 +10,7 @@ const rooms=(()=>{
   name:L('Folosește 1–14 litere sau cifre.','Bitte 1–14 Buchstaben oder Zahlen eingeben.','Use 1–14 letters or numbers.'),
   duplicate:L('Numele este deja folosit.','Name bereits vergeben.','Name already taken.'),
   friends:L('Așteaptă cel puțin un prieten.','Warte auf einen Mitspieler.','Wait for a friend to join.'),
-  busy:L('Încearcă din nou mai târziu.','Bitte später erneut versuchen.','Please try again later.'),
+  busy:L('Toate cele 10 camere sunt ocupate. Încearcă mai târziu sau joacă împotriva calculatorului.','Alle 10 Räume sind belegt. Versuche es später erneut oder spiele gegen den Computer.','All 10 rooms are in use. Try again later or play against the computer.'),
   network:L('Conexiune întreruptă. Reîncearcă.','Verbindung unterbrochen. Versuche es erneut.','Connection lost. Please retry.')
  }
  let session,view,timer,busy=false,controller
