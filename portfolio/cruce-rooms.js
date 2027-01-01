@@ -2,6 +2,7 @@
 const {randomInt, randomBytes}=require('node:crypto')
 const {DatabaseSync}=require('node:sqlite')
 const rules=require('./public/Games/cruce-rules')
+const tables=require('./card-tables')
 const MAX_ROOMS=10
 const BREAK_MS=300_000
 const GRACE=30_000, LIFETIME=2*60*60*1000
@@ -16,6 +17,7 @@ function snapshot(room,me,now){
  out.pause=room.pause?{by:room.pause.by,name:room.pause.name,remaining:room.pause.until-now}:null
  const q=room.game
  if(!q)return out
+ if(room.kind&&room.kind!=='cruce'){out.game=tables.view(q,me);return out}
  // Rotate the table so every browser sees its own player at the bottom.
  const pos=i=>i==null?i:(i+4-me)%4
  const pair=a=>a&&[a[me%2],a[1-me%2]]
@@ -39,18 +41,22 @@ function createService(file,clock=Date.now){
  const save=db.prepare('INSERT INTO rooms VALUES(?,?,?) ON CONFLICT(code) DO UPDATE SET data=excluded.data,expires=excluded.expires')
  function transact(body){
   const now=clock(),{op,token,rev,n}=body
-  let code=body.code,room,me,dirty=false,issued
+  const kind=body.kind??'cruce'
+  requireRoom(['bj','holdem','cruce'].includes(kind),'invalid')
+  const cards=kind!=='cruce'
+  let refund,code=body.code,room,me,dirty=false,issued
   requireRoom(['create','join','sync','start','switch','play','leave','pause','resume','avatar','chat'].includes(op),'invalid')
   if(op==='create'){
    db.prepare('DELETE FROM rooms WHERE expires<=?').run(now)
    requireRoom(db.prepare('SELECT count(*) AS n FROM rooms').get().n<MAX_ROOMS,'busy')
    do{code=Array.from({length:8},()=>alphabet[randomInt(alphabet.length)]).join('')}while(read.get(code,now))
-   room={code,host:0,rev:0,seats:[null,null,null,null],changed:now}
+   room={code,kind,host:0,rev:0,seats:[null,null,null,null],changed:now}
   }else{
    requireRoom(typeof code==='string'&&/^[A-Z2-9]{8}$/.test(code),'missing')
    const row=read.get(code,now)
    requireRoom(row,'missing')
    room=JSON.parse(row.data)
+   requireRoom((room.kind||"cruce")===kind,"missing")
   }
   const seats=room.seats
   const touch=()=>{dirty=true;room.rev++}
@@ -78,7 +84,7 @@ function createService(file,clock=Date.now){
    const name=typeof body.name==='string'?body.name.trim():''
    requireRoom(/^[\p{L}\p{N}][\p{L}\p{N} _.-]{0,13}$/u.test(name),'name')
    requireRoom(!seats.some(s=>s?.name.toLowerCase()===name.toLowerCase()),'duplicate')
-   me=teamOrder.find(i=>!seats[i])
+   me=(cards?[0,1,2,3]:teamOrder).find(i=>!seats[i])
    requireRoom(me!==undefined,'full')
    issued=randomBytes(24).toString('hex')
    seats[me]={name,token:issued,seen:now}
@@ -91,6 +97,7 @@ function createService(file,clock=Date.now){
    if(now-s.seen>=4000||op!=='sync'){s.seen=now;dirty=true}
    if(op==='leave'){
     if(room.pause?.by===me)unfreeze(now)
+    if(cards)refund=room.game?.seats[me].stack??200
     removePhoto(s);seats[me]=null;touch()
    }
   }
@@ -117,7 +124,7 @@ function createService(file,clock=Date.now){
    seats[me].photo=photo?randomBytes(12).toString('hex'):null
    touch()
   }
-  const game=rules(room.game,randomInt,true)
+  const game=cards?tables.engine(kind,room.game):rules(room.game,randomInt,true)
   const update=()=>{room.game=game.state;room.changed=now;touch()}
   if(op==='pause'){
    requireRoom(room.game&&room.game.phase!=='over'&&!room.pause&&!seats[me].used,'unavailable')
@@ -134,7 +141,7 @@ function createService(file,clock=Date.now){
     requireRoom(seats.filter(Boolean).length>=2,'friends')
     game.deal(true);update()
    }else{
-    requireRoom(Number.isInteger(n)&&n>=0&&n<4&&n!==me,'invalid')
+    requireRoom(!cards&&Number.isInteger(n)&&n>=0&&n<4&&n!==me,'invalid')
     const opposite=(me+2)%4
     ;[seats[opposite],seats[n]]=[seats[n],seats[opposite]]
     touch()
@@ -143,14 +150,21 @@ function createService(file,clock=Date.now){
    const q=room.game
    requireRoom(!room.pause,'paused')
    requireRoom(q&&room.rev===rev,'stale')
-   if(['end','pass','over'].includes(q.phase)){
+   if(cards){
+    if(q.done)requireRoom(q.phase!=='over'&&me===room.host&&n==='next','host')
+    else requireRoom(q.actor===me,'turn')
+    requireRoom(n!==undefined&&game.pick(n),'invalid')
+   }else if(['end','pass','over'].includes(q.phase)){
     requireRoom(n===0&&me===room.host,'host')
    }else requireRoom(q.turn===me&&game.allowed(n),'turn')
-   if(q.phase==='over')for(const s of seats)if(s)s.used=false
-   game.pick(n);update()
+   if(!cards&&q.phase==='over')for(const s of seats)if(s)s.used=false
+   if(!cards)game.pick(n)
+   update()
   }else if(!room.pause&&room.game&&op==='sync'){
    const q=room.game,age=now-room.changed
-   if(q.phase==='take'&&age>=2850){game.pick();update()}
+   if(cards){
+    if(!q.done&&age>=800&&(q.actor<0||!isActive(seats[q.actor],now))){game.pick();update()}
+   }else if(q.phase==='take'&&age>=2850){game.pick();update()}
    else if(['bid','choose','play'].includes(q.phase)&&!isActive(seats[q.turn],now)&&age>=850){
     game.pick(game.robot());update()
    }
@@ -158,7 +172,7 @@ function createService(file,clock=Date.now){
   if(!seats.some(Boolean))db.prepare('DELETE FROM rooms WHERE code=?').run(code)
   else if(dirty)save.run(code,now+LIFETIME,JSON.stringify(room))
   if(photo)db.prepare('INSERT INTO photos VALUES(?,?,?)').run(seats[me].photo,code,photo)
-  if(op==='leave')return {left:true}
+  if(op==='leave')return cards?{left:true,refund}:{left:true}
   const after=Number.isSafeInteger(body.after)?body.after:0
   const messages=room.chat?.filter(m=>m.id>after)
   const chat=messages?.length?{messages}:{}

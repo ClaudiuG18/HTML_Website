@@ -472,6 +472,8 @@ function openJack(){
   pulse(490+i*65,.027,.063,.104)
  }
  const reels=[...root.querySelectorAll('.jackReel')]
+ let available=Math.floor(wallet.balance())
+ state.bank=available+state.risk
  const themes=['Classic Fruits','Egyptian Gold','Neon Nights','Wild West']
  const medals={
   first:L('Prima rotire câștigătoare','Erster Gewinndreh','First winning spin'),
@@ -509,6 +511,11 @@ function openJack(){
  let pending=[],toastTimer
  const trophies=new Set(Array.isArray(state.trophies)?Object.keys(medals).filter(id=>state.trophies.includes(id)):[])
  function save(){
+  const delta=state.bank-state.risk-available
+  wallet.adjust(delta)
+  available=Math.floor(wallet.balance())
+  state.bank=available+state.risk
+  state.net=(state.net||0)+delta
   for(const id of jackAwards(state)){
    if(!trophies.has(id)){trophies.add(id);pending.push(id)}
   }
@@ -952,7 +959,7 @@ function openJack(){
   'Collect your prize or pick red or black. Each guess has an independent 50% chance. A correct guess doubles the amount at risk. A wrong guess loses it. You can bank half, rounded up, before a guess. Four correct guesses automatically collect the prize.')+'</p>')
  $('#stats').onclick=()=>info(L('Statistici','Statistik','Statistics'),[
   [L('Rotiri','Drehungen','Spins'),state.rounds],[freeLabel,state.freePlayed],[L('Cufere deschise','Geöffnete Truhen','Chests opened'),state.opened||0],[L('Câștiguri','Gewinne','Wins'),state.wins],
-  [L('Record','Höchstgewinn','Best payout'),state.best],[L('Rezultat net','Netto','Net result'),state.bank-1000]
+  [L('Record','Höchstgewinn','Best payout'),state.best],[L('Rezultat net','Netto','Net result'),state.net||0]
  ].map(([label,n])=>'<p>'+label+' · '+fmt(n)+'</p>').join(''))
  show()
 }

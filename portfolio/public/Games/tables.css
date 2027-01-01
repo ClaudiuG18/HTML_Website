@@ -1,0 +1,19 @@
+body.inLobby :is(section,footer,#poker,aside,#onlineBJ),body.liveBJ :is(section,footer){display:none!important}
+body:not(.cross) .portrait{display:inline-grid;vertical-align:middle;place-items:center;object-fit:cover;background:#124b3f;color:#ffd88c;border:1px solid #e8c67b;border-radius:50%;width:30px;height:30px;margin-right:5px}
+body:not(.cross) .photoPicker .portrait{width:120px;height:120px}
+#onlineBJ:not([hidden]){flex:1;display:grid;align-content:space-evenly;justify-items:center;gap:8px;padding:12px 0;color:#ffe1a3;text-align:center;--w:clamp(41px,min(13vw,9vh),78px)}
+.otherBJ{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:min(98vw,960px);gap:4px;--w:clamp(31px,min(9vw,7.5vh),62px)}
+.boxBJ{border-radius:18px;border:1px solid #efd1974d;padding:7px;background:#041e1d99;min-width:0;max-width:96vw}
+.playingBJ{border-color:#ffe19b;box-shadow:0 0 16px #fbb95744}
+.boxBJ strong{display:block;color:white;overflow-wrap:anywhere}
+.cardsBJ{display:flex;justify-content:center;margin:6px auto;min-height:calc(var(--w)*1.4)}
+.cardsBJ .card{min-width:0}
+.cardsBJ .card+.card{margin-left:calc(-.22*var(--w))}
+#bjMoves{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+#bjText{font:bold 20px Georgia}
+@media(max-width:600px){
+ .otherBJ,.otherBJ strong{font-size:12px}
+ .otherBJ .portrait,#bots .identity .portrait{display:grid;margin:0 auto 3px;width:24px;height:24px}
+ #bots .identity{overflow-wrap:anywhere;max-width:30vw;padding-inline:5px}
+ #bjMoves button{padding-inline:13px}
+}

@@ -1,4 +1,9 @@
 const rooms=(()=>{
+ const cards=route==='bj'||route==='holdem'
+ const key=cards?route+'Room':'cruceRoom'
+ const cost=200
+ const modeName=route==='bj'?'Blackjack':route==='holdem'?'Texas Hold’em':'CRUCE · 2 × 2'
+ const pauseSolo=()=>cards?onlineCards.pause():cruce.pause()
  const bar=()=>$('#roomBar'),lobby=()=>$('#roomLobby')
  const roomWord=L('Cameră','Raum','Room')
  const quit=L('Ieși','Verlassen','Leave')
@@ -25,31 +30,6 @@ const rooms=(()=>{
   const seat=v.seats[i],src=seat?.online&&photos.get(seat.photo)
   return src?'<img class="portrait" alt="" src="'+src+'">':'<i class="portrait" aria-hidden="true">'+(seat?.online?seat.name[0].toUpperCase():'♠')+'</i>'
  }
- async function thumbnail(file){
-  if(!file||file.size>25*1024*1024||file.type==='image/svg+xml')throw Error()
-  // The site's image policy allows data: previews but blocks blob: URLs.
-  const img=new Image()
-  img.src=await new Promise((resolve,reject)=>{
-   const reader=new FileReader()
-   reader.onload=()=>resolve(reader.result)
-   reader.onerror=reader.onabort=()=>reject(Error())
-   reader.readAsDataURL(file)
-  })
-  await img.decode()
-  const w=img.naturalWidth,h=img.naturalHeight,size=Math.min(w,h)
-  if(!size)throw Error()
-  const canvas=document.createElement('canvas')
-  canvas.width=canvas.height=144
-  const context=canvas.getContext('2d')
-  context.fillStyle='#153c37'
-  context.fillRect(0,0,144,144)
-  context.drawImage(img,(w-size)/2,(h-size)/2,size,size,0,0,144,144)
-  for(const quality of [.86,.7,.5]){
-   const jpg=canvas.toDataURL('image/jpeg',quality)
-   if(jpg.startsWith('data:image/jpeg;base64,')&&jpg.length<=32768)return jpg
-  }
-  throw Error()
- }
  function editPhoto(){
   const modal=document.createElement('dialog')
   modal.className='photoPicker'
@@ -71,12 +51,13 @@ const rooms=(()=>{
    const save=$('#applyPhoto'),pick=$('#pickPhoto'),remove=$('#removePhoto')
    save.disabled=pick.disabled=remove.disabled=true
    status.textContent='…'
-   try{current=await thumbnail(picker.files[0]);if(modal.open)preview();status.textContent=''}
+   try{current=await wallet.thumbnail(picker.files[0]);if(modal.open)preview();status.textContent=''}
    catch{status.textContent=photoError}
    finally{save.disabled=pick.disabled=remove.disabled=false;picker.value=''}
   }
   $('#removePhoto').onclick=()=>{current=null;status.textContent='';preview()}
   $('#applyPhoto').onclick=()=>{
+   wallet.update({avatar:current})
    if(session)send('avatar',{avatar:current})
    else{
     draft=current
@@ -132,7 +113,7 @@ const rooms=(()=>{
  function solo(){
   if(ticker)clearInterval(ticker)
   clearTimeout(timer);controller?.abort()
-  storage('cruceRoom','')
+  storage(key,'')
   location.replace(roomURL(''))
  }
  function notice(message){
@@ -192,7 +173,7 @@ const rooms=(()=>{
     const request=new AbortController(),timeout=setTimeout(()=>request.abort(),8000)
     try{
      const response=await fetch('/Games/Cruce/room',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({...session,op:'chat',after,text}),signal:request.signal})
+      body:JSON.stringify({kind:route,...session,op:'chat',after,text}),signal:request.signal})
      const result=await response.json()
      if(panel!==box)return
      if(!response.ok){
@@ -219,20 +200,21 @@ const rooms=(()=>{
  function setup(code=''){
   resetChat()
   if(ticker)clearInterval(ticker)
-  draft=null
-  cruce.pause()
+  draft=wallet.profile().avatar||null
+  pauseSolo()
   document.body.classList.add('inLobby')
   lobby().hidden=false
   bar().hidden=true
-  lobby().innerHTML='<div class="roomPanel"><small>CRUCE · 2 × 2</small><h2>Multiplayer</h2><p>'+
+  lobby().innerHTML='<div class="roomPanel"><small>'+modeName+'</small><h2>Multiplayer</h2><p>'+
    L('Invită până la 3 prieteni. Locurile libere sunt completate de NPC la start.','Lade bis zu 3 Freunde ein. Freie Plätze übernehmen beim Start Bots.','Invite up to 3 friends. Bots fill empty seats at the start.')+
-   '</p>'+btn('editPhoto','<span id="draftPhoto"></span>'+photoLabel)+'<label>'+L('Numele tău','Dein Name','Your name')+'<input id="nick" autocomplete="nickname" maxlength="14"></label><label>'+
+   '</p>'+(cards?'<p>'+onlineCards.rules()+'</p>':'')+btn('editPhoto','<span id="draftPhoto"></span>'+photoLabel)+'<label>'+L('Numele tău','Dein Name','Your name')+'<input id="nick" autocomplete="nickname" maxlength="14"></label><label>'+
    L('Codul camerei','Raumcode','Room code')+'<input id="roomCode" maxlength="8" autocapitalize="characters" placeholder="XXXXXXXX"></label>'+
    btn('joinRoom',L('Intră în cameră','Raum beitreten','Join room'),code?'primary':'')+
    btn('createRoom',L('Creează cameră','Raum erstellen','Create room'),code?'':'primary')+
    '<p role="status" id="roomNote"></p>'+btn('backSolo',L('Joc solo','Einzelspieler','Solo game'))+'</div>'
   $('#editPhoto').onclick=editPhoto
-  $('#nick').value=storage('cruceName')||''
+  if(draft){const img=new Image();img.className='portrait';img.src=draft;$('#draftPhoto').append(img)}
+  $('#nick').value=wallet.profile().name||storage('cruceName')||''
   $('#roomCode').value=code
   $('#backSolo').onclick=solo
   for(const op of ['join','create'])$('#'+op+'Room').onclick=()=>{
@@ -240,12 +222,14 @@ const rooms=(()=>{
    const name=$('#nick').value.trim(),code=$('#roomCode').value.trim().toUpperCase()
    if(!name)return notice(errors.name)
    if(op==='join'&&!/^[A-Z2-9]{8}$/.test(code))return notice(errors.missing)
+   if(cards&&wallet.balance()<cost)return notice(L('Ai nevoie de 200 de fise. Verifică portofelul în Jocuri.','Du brauchst 200 Chips. Prüfe dein Guthaben unter Spiele.','You need 200 chips. Check your wallet in Games.'))
+   if(cards&&wallet.ticket(route))return location.reload()
    storage('cruceName',name);send(op,{name,code,avatar:draft})
   }
  }
  const team=(v,i)=>[i,(i+2)%4].map(k=>'<div class="roomSeat">'+portrait(v,k)+'<strong>'+seatName(v,k)+'</strong><span>'+
  (k===v.me?L('Tu','Du','You'):k===v.host?L('Gazdă','Host','Host'):v.seats[k]?L('Conectat','Online','Online'):'NPC')+'</span>'+
- (v.me===v.host&&k%2!==v.me%2?'<button data-switch="'+k+'">'+L('Schimbă','Tauschen','Swap')+'</button>':'')+'</div>').join('')
+ (!cards&&v.me===v.host&&k%2!==v.me%2?'<button data-switch="'+k+'">'+L('Schimbă','Tauschen','Swap')+'</button>':'')+'</div>').join('')
  const seatName=(v,i)=>v.seats[i]?.online?v.seats[i].name:'NPC '+(i+1)
  function show(v){
   if(ticker)clearInterval(ticker)
@@ -259,15 +243,17 @@ const rooms=(()=>{
    document.body.classList.remove('inLobby')
    bar().innerHTML='<b>'+roomWord+' · '+v.code+'</b><span role="status" id="roomNote"></span>'+btn('editPhoto',photoLabel)+chatButton()+breakControls(v)+btn('exitRoom',quit)
    bindBreak(v)
-   cruce.remote(v.game,[0,1,2,3].map(k=>seatName(v,(v.me+k)%4)),host,[0,1,2,3].map(k=>portrait(v,(v.me+k)%4)),!!v.pause)
+   if(cards)onlineCards.render(v,i=>seatName(v,i),i=>portrait(v,i))
+   else cruce.remote(v.game,[0,1,2,3].map(k=>seatName(v,(v.me+k)%4)),host,[0,1,2,3].map(k=>portrait(v,(v.me+k)%4)),!!v.pause)
   }else{
-   cruce.pause();bar().hidden=true;lobby().hidden=false
+   pauseSolo();bar().hidden=true;lobby().hidden=false
    document.body.classList.add('inLobby')
    lobby().innerHTML='<div class="roomPanel"><small>'+roomWord+' · '+count+'/4</small>'+
     btn('copyCode','<strong>'+v.code+'</strong> · '+L('Copiază codul','Code kopieren','Copy code'),'primary')+
     chatButton()+btn('editPhoto',photoLabel)+btn('shareRoom',L('Copiază linkul de invitație','Einladungslink kopieren','Copy invite link'))+
-    '<input id="invite" readonly hidden><h3>'+L('Echipa ta','Dein Team','Your team')+'</h3>'+team(v,v.me)+
-    '<h3>'+L('Adversari','Gegner','Opponents')+'</h3>'+team(v,(v.me+1)%4)+
+    '<input id="invite" readonly hidden><h3>'+(cards?modeName:L('Echipa ta','Dein Team','Your team'))+'</h3>'+team(v,v.me)+
+    (cards?'':'<h3>'+L('Adversari','Gegner','Opponents')+'</h3>')+team(v,(v.me+1)%4)+
+    (cards?'<p>'+onlineCards.rules()+'</p>':'')+
     '<p role="status" id="roomNote"></p>'+
     (host?btn('beginRoom',L('Începe partida','Spiel starten','Start game')+(count<4?' · '+(4-count)+' NPC':''),'primary'):'<p>'+L('Așteptăm gazda…','Warten auf den Host…','Waiting for host…')+'</p>')+
     (host&&count<2?'<p>'+errors.friends+'</p>':'')+btn('exitRoom',quit)+'</div>'
@@ -307,28 +293,41 @@ const rooms=(()=>{
   busy=op
   const limit=setTimeout(()=>request.abort(),8000)
   try{
-   const response=await fetch('/Games/Cruce/room',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,...session,after,rev:view?.rev,known:[...photos.keys()],...data}),signal:request.signal})
+   const response=await fetch('/Games/Cruce/room',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:route,op,...session,after,rev:view?.rev,known:[...photos.keys()],...data}),signal:request.signal})
    const result=await response.json()
    if(controller!==request)return
    if(!response.ok){
-    if(['session','missing'].includes(result.error)&&session){session=null;view=null;storage('cruceRoom','');setup()}
+    if(['session','missing'].includes(result.error)&&session){
+     if(cards)wallet.release(route,session.token)
+     session=null;view=null;storage(key,'');setup()
+    }
     if(['turn','stale','host','paused','unavailable'].includes(result.error)){view=null;return}
     notice(result.error==='avatar'?photoError:errors[result.error]||errors.network);return
    }
-   if(result.left){session=null;solo();return}
+   if(result.left){if(cards)wallet.release(route,session.token,result.refund);session=null;solo();return}
    if(result.token){
-    session={code:result.code,token:result.token}
-    storage('cruceRoom',JSON.stringify(session))
+    wallet.update({name:data.name,avatar:data.avatar||null})
+    const seat={code:result.code,token:result.token}
+    if(cards){
+     try{wallet.reserve(route,seat,cost)}
+     catch{
+      await fetch('/Games/Cruce/room',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:route,op:'leave',...seat})})
+      return location.reload()
+     }
+    }
+    session=seat
+    storage(key,JSON.stringify(session))
     history.replaceState(null,'',roomURL(session.code))
    }
    if(result.same&&result.remaining)deadline=Date.now()+result.remaining
+   if(cards&&result.game)wallet.track(route,session.token,result.game.seats[result.me].stack)
    if(!result.same){show(result);view=result;draft=null}
    else if($('#roomNote')?.textContent===errors.network)notice('')
    receive(result.messages)
   }catch{
    if(controller===request){
     view=null
-    if(op==='leave'){session=null;solo();return}
+    if(op==='leave'&&!cards){session=null;solo();return}
     notice(errors.network)
    }
   }finally{
@@ -338,17 +337,21 @@ const rooms=(()=>{
  }
  function mount(){
   const code=(new URL(location.href).searchParams.get('room')||'').toUpperCase()
-  try{session=JSON.parse(storage('cruceRoom')||'null')}catch{}
-  if(code&&code!==session?.code)session=null
+  try{session=JSON.parse(storage(key)||'null')}catch{}
+  if(cards){
+   const t=wallet.ticket(route)
+   session=t?{code:t.code,token:t.token}:null
+  }else if(code&&code!==session?.code)session=null
   if(session){
-   cruce.pause();document.body.classList.add('inLobby')
+   pauseSolo();document.body.classList.add('inLobby')
    lobby().hidden=false;lobby().innerHTML='<div class="roomPanel"><p id="roomNote">'+L('Reconectare…','Verbindung wird hergestellt…','Reconnecting…')+'</p>'+btn('backSolo',quit)+'</div>'
-   $('#backSolo').onclick=solo;send('sync')
+   $('#backSolo').onclick=cards?()=>send('leave'):solo;send('sync')
   }else if(code)setup(code)
   else{
    bar().hidden=false
    bar().innerHTML=btn('multiplayer','Multiplayer · 2–4')
    $('#multiplayer').onclick=()=>setup()
+   if(cards)onlineCards.solo()
   }
  }
  return {mount,play:n=>send('play',{n})}

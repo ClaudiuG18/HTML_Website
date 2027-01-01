@@ -1,5 +1,5 @@
-const names=[L("Tu","Du","You"),'Mara','Vlad','Iris']
-const ranks=[L("Carte mare","Höchste Karte","High card"),L("O pereche","Ein Paar","One pair"),L("Două perechi","Zwei Paare","Two pair"),L("Trei de un fel","Drilling","Three of a kind"),L("Chintă","Straße","Straight"),L("Culoare","Flush","Flush"),L('Full house','Full House','Full house'),L("Careu","Vierling","Four of a kind"),L("Chintă de culoare","Straight Flush","Straight flush")]
+const names=typeof module!=="undefined"?[]:[L("Tu","Du","You"),'Mara','Vlad','Iris']
+const ranks=typeof module!=="undefined"?[]:[L("Carte mare","Höchste Karte","High card"),L("O pereche","Ein Paar","One pair"),L("Două perechi","Zwei Paare","Two pair"),L("Trei de un fel","Drilling","Three of a kind"),L("Chintă","Straße","Straight"),L("Culoare","Flush","Flush"),L('Full house','Full House','Full house'),L("Careu","Vierling","Four of a kind"),L("Chintă de culoare","Straight Flush","Straight flush")]
 const value=c=>(c%13||13)+1
 function evaluate(cards){
  const values=cards.map(value).sort((a,b)=>b-a)
@@ -31,13 +31,13 @@ function next(i,test){
 function pay(s,n){
  n=Math.min(n,s.stack);s.stack-=n;s.total+=n;s.bet+=n
 }
-function newHand(reset=false){
- const stacks=reset?[1000,1000,1000,1000]:p.seats.map(s=>s.stack)
+function newHand(reset=false,random=Math.random,buyIn=1000){
+ const stacks=reset?Array(4).fill(buyIn):p.seats.map(s=>s.stack)
  const prev=reset?3:p.button
  p={number:reset?1:p.number+1,won:reset?0:p.won,board:[],street:0,high:10,min:10,done:false,
  seats:stacks.map((stack,id)=>({id,stack,fold:!stack,bet:0,total:0,acted:null,cards:[],action:stack?'':'Eliminat'})),
  deck:Array.from({length:52},(_,i)=>i)}
- for(let i=51;i;i--){let j=Math.floor(Math.random()*(i+1));[p.deck[i],p.deck[j]]=[p.deck[j],p.deck[i]]}
+ for(let i=51;i;i--){let j=Math.floor(random()*(i+1));[p.deck[i],p.deck[j]]=[p.deck[j],p.deck[i]]}
  for(const s of live())s.cards=[p.deck.pop(),p.deck.pop()]
  p.button=next(prev,s=>!s.fold)
  let sb=live().length===2?p.button:next(p.button,s=>!s.fold)
@@ -97,7 +97,7 @@ function payout(){
  }
  for(const s of p.seats)s.stack+=p.awards[s.id]
  if(p.awards[0]>p.seats[0].total)p.won++
- p.over=!p.seats[0].stack||p.seats[0].stack===4000
+ p.over=!p.seats[0].stack||p.seats.slice(1).every(s=>!s.stack)
 }
 function bot(){
  const s=p.seats[p.actor],o=options(s),[a,b]=s.cards.map(value)
@@ -106,4 +106,20 @@ function bot(){
  if(o.call&&Math.random()>.43+strength-price*.85-(o.call>150?.15:0))return 'fold'
  if(o.raise&&Math.random()<strength*.38)return Math.min(o.max,Math.max(o.min,p.high+Math.ceil(pot()/20)*10))
  return 'call'
+}
+
+// The synchronous room transaction binds one hand at a time. Never expose the deck.
+if(typeof module!=='undefined')module.exports=function pokerHand(state,random){
+ p=state
+ return {
+  deal(){newHand(false,random);return p},
+  move(target){
+   if(p.actor===-1){if(target!==undefined)return false;street();return true}
+   const o=options(p.seats[p.actor])
+   if(target===undefined)target=bot()
+   if(!['call','fold'].includes(target)&&!(Number.isSafeInteger(target)&&o.raise&&target>=o.min&&target<=o.max))return false
+   act(target)
+   return true
+  }
+ }
 }

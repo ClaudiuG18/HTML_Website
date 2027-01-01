@@ -1,0 +1,14 @@
+#account{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:-18px 0 25px}
+#account button,#playerDialog button,#playerDialog input{border:1px solid #d6bd8366;border-radius:13px;background:#082c28;color:#ffe2a4;font:bold 15px Arial;padding:12px;cursor:pointer}
+#account button:not([hidden]){display:flex;align-items:center;gap:10px;min-height:48px}
+#playerSummary img,#playerDialog img{width:38px;height:38px;object-fit:cover;border-radius:50%;border:1px solid #dbb775}
+#playerDialog{background:#0b322e;border:1px solid #dbb775;border-radius:22px;width:min(92vw,410px);max-height:88dvh;color:ivory;padding:24px}
+#playerDialog::backdrop{background:#021511ce}
+#playerDialog form{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+#playerDialog h2,#playerDialog p{margin:0}
+#playerDialog p{font-size:14px;line-height:1.45;color:#d9e7da}
+#playerDialog strong{color:#ffdc94}
+#playerDialog input{display:block;width:100%;margin-top:5px;font-size:16px}
+#playerDialog img{width:76px;height:76px;justify-self:center}
+#playerDialog .primary{background:#ffde9a;color:#14251e}
+@media(max-width:800px){#account{margin-top:0}}

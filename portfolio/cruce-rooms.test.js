@@ -234,3 +234,116 @@ test('chat is room scoped, authenticated, bounded and independent of play and pa
  send(0,'leave')
  assert.throws(()=>chat('test'),/session/)
 })
+
+function tableRoom(t,kind,count){
+ let time=0
+ const db=createService(':memory:',()=>time)
+ t.after(()=>db.close())
+ const clients=[]
+ for(let i=0;i<count;i++){
+  const {code,token}=db.request({op:i?'join':'create',kind,name:'Seat'+i,code:clients[0]?.code})
+  clients.push({code,token,kind})
+ }
+ const send=(i,op='sync',data={})=>db.request({...clients[i],op,...data})
+ const start=()=>send(0,'start',{rev:send(0).rev})
+ return {clients,send,start,db,tick:n=>time+=n}
+}
+for(const kind of ['holdem','bj'])for(const count of [2,3,4]){
+ test(kind+' with '+count+' players, bots, private cards, pause, turns and cash out',t=>{
+  const {send,start,tick}=tableRoom(t,kind,count)
+  let v=start()
+  assert.equal(v.game.seats.length,4)
+  assert.equal(v.game.kind,kind)
+  assert.equal(v.seats.filter(Boolean).length,count)
+  assert.equal('deck' in v.game,false)
+  if(kind==='holdem'){
+   assert.deepEqual(send(1).game.seats[0].cards,[null,null])
+   assert.ok(send(1).game.seats[1].cards.every(Number.isInteger))
+  }else if(!v.game.done&&v.game.actor>=0)assert.equal(v.game.dealer[1],null)
+  const paused=send(1,'pause')
+  tick(1000)
+  assert.equal(send(0).rev,paused.rev)
+  assert.throws(()=>send(0,'play',{n:'next',rev:paused.rev}),/paused/)
+  v=send(1,'resume')
+  for(let i=0;i<100&&!v.game.done;i++){
+   const {actor}=v.game
+   if(actor<0||actor>=count){tick(900);v=send(0);continue}
+   const n=kind==='holdem'?'call':'stand',rev=v.rev
+   assert.throws(()=>send((actor+1)%count,'play',{n,rev}),/turn/)
+   assert.throws(()=>send(actor,'play',{n:1e9,rev}),/invalid/)
+   v=send(actor,'play',{n,rev})
+   assert.throws(()=>send(actor,'play',{n,rev}),/stale/)
+  }
+  assert.ok(v.game.done)
+  if(kind==='holdem')assert.equal(v.game.seats.reduce((n,s)=>n+s.stack,0),800)
+  else{
+   assert.ok(v.game.dealer.every(Number.isInteger))
+   for(const s of v.game.seats)assert.equal(s.stack,200+s.net)
+  }
+  assert.throws(()=>send(1,'play',{n:'next',rev:v.rev}),/host/)
+  if(!v.game.over){
+   v=send(0,'play',{n:'next',rev:v.rev})
+   assert.equal(v.game.number,2)
+  }
+  assert.equal(send(1,'leave').refund,v.game.seats[1].stack)
+  assert.throws(()=>send(1,'leave'),/session/)
+ })
+}
+test('10 rooms shared by all three games, cross-game joins rejected',t=>{
+ const {db,clients,send}=tableRoom(t,'bj',1)
+ assert.throws(()=>db.request({op:'join',kind:'holdem',name:'A',code:clients[0].code}),/missing/)
+ for(let i=1;i<10;i++)db.request({op:'create',name:'A',kind:['cruce','bj','holdem'][i%3]})
+ for(const kind of ['cruce','bj','holdem'])assert.throws(()=>db.request({op:'create',name:'B',kind}),/busy/)
+ assert.equal(send(0,'leave').refund,200)
+ assert.ok(db.request({op:'create',name:'B',kind:'holdem'}).code)
+})
+test('multiplayer poker all-in, server validation and reconnect without a second buy-in',t=>{
+ const {send,start,tick}=tableRoom(t,'holdem',4)
+ let v=start()
+ const first=v.game.actor
+ v=send(first,'play',{n:200,rev:v.rev})
+ for(let i=0;i<3;i++)v=send(v.game.actor,'play',{n:'call',rev:v.rev})
+ for(let i=0;i<3;i++){tick(900);v=send(0)}
+ assert.ok(v.game.done)
+ assert.equal(v.game.awards.reduce((a,b)=>a+b),800)
+ tick(31000)
+ assert.equal(send(0).seats[1].online,false)
+ assert.equal(send(1).game.seats[1].stack,v.game.seats[1].stack)
+})
+
+test('browser wallet migrates once, carries chips across games, reserves and releases a seat once',()=>{
+ const vm=require('node:vm')
+ const src=require('node:fs').readFileSync(require.resolve('./public/Games/wallet.js'),'utf8')
+ const localStorage={onyxJack:JSON.stringify({bank:1570,risk:70}),onyx1:JSON.stringify({bank:925})}
+ const open=()=>vm.runInNewContext(src+'\nwallet',{localStorage,document:{querySelector(){return null}},L:r=>r})
+ const first=open()
+ assert.equal(first.balance(),1500)
+ first.update({name:'Claudiu',avatar:null})
+ first.adjust(-25)
+ first.reserve('holdem',{token:'a',code:'AAAA2222'},200)
+ first.reserve('bj',{token:'b',code:'BBBB2222'},200)
+ assert.throws(()=>first.reserve('bj',{token:'c'},200))
+ const next=open()
+ assert.equal(next.profile().name,'Claudiu')
+ assert.equal(next.balance(),1075)
+ next.track('bj','b',185)
+ next.release('bj','b')
+ next.release('bj','b',185)
+ assert.equal(first.balance(),1260)
+ next.release('holdem','bad',999)
+ assert.equal(first.balance(),1260)
+ next.release('holdem','a',240)
+ assert.equal(open().balance(),1500)
+ assert.throws(()=>next.adjust(-1501))
+})
+test('Blackjack dealer, double down and natural use the correct payouts',()=>{
+ const {engine,score}=require('./card-tables')
+ assert.equal(score([0,13,8]),21)
+ const q={actor:0,deck:[9],dealer:[9,7],seats:[
+  {cards:[4,5],bet:10,stack:190},{cards:[0,12],bet:10,stack:190,stood:true},
+  {cards:[8,8],bet:10,stack:190,stood:true},{cards:[7,7],bet:10,stack:190,stood:true}
+ ]}
+ assert.equal(engine('bj',q).pick('double'),true)
+ assert.ok(q.done)
+ assert.deepEqual(q.seats.map(s=>s.stack),[220,215,200,190])
+})

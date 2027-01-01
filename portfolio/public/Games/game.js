@@ -6,7 +6,17 @@ function score(cards){
 }
 let g
 try{g=JSON.parse(localStorage.onyx1)}catch{}
-function fresh(){g={bank:1000,base:50,w:0,l:0,t:0};deal()}
+let priorBJ
+function openBlackjack(){
+ priorBJ=Math.floor(wallet.balance())
+ if(!g)g={phase:'edit',p:[],d:[],w:0,l:0,t:0,base:50,bet:0}
+ g.bank=priorBJ
+ g.base=Math.min(g.base||50,g.bank)
+ if(!g.bank&&g.phase==='edit'){g.phase='end';g.msg=''}
+ render()
+ if(g.phase==='dealer')setTimeout(turn,510)
+}
+function fresh(){if(wallet.balance()<1)wallet.adjust(1000);g=null;openBlackjack()}
 function deal(){
  startFX()
  g.bet=g.base;g.bank-=g.bet
@@ -61,6 +71,8 @@ function button(label,fn,cls='',disabled=false,path=''){
  const b=document.createElement('button');b.innerHTML=(path?'<svg viewBox="0 0 24 24"><path d="'+path+'"/></svg>':'')+label;b.onclick=()=>{unlock();fn()};b.className=cls;b.disabled=disabled;$('#buttons').append(b);return b
 }
 function render(){
+ wallet.adjust(g.bank-priorBJ)
+ priorBJ=g.bank=Math.floor(wallet.balance())
  showPile()
  try{localStorage.onyx1=JSON.stringify(g)}catch{}
  const playing=g.phase==='play',end=g.phase==='end',edit=g.phase==='edit'
@@ -194,4 +206,4 @@ function settle(mult,ms){
   else{clink(.33);if(mult>0){clink(.405);clink(.49);pulse(2450,.5,.22,.035)}}
  },ms)
 }
-if(route==="bj"&&!g)fresh();else if(route==="bj"){render();if(g.phase==='dealer')setTimeout(turn,510)}
+

@@ -12,6 +12,6 @@ i+i{color:#bb3333;transform:rotate(11deg);margin-left:-17px}b{display:block;text
 figure em{font:italic 900 46px Georgia;letter-spacing:5px;color:#b72133;text-shadow:1px 2px #f4ba61;background:linear-gradient(#bd955a,#fffbe9 30% 70%,#bc975d);padding:16px 10px 16px 6px;border:6px solid #142c29;outline:4px solid #dfa955;box-shadow:0 12px 24px #0006;white-space:nowrap;border-radius:12px}
 @media(min-width:801px) and (max-width:1000px){nav{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:800px){nav{grid-template-columns:1fr}main{padding:30px 0}h1{margin-bottom:20px}nav a{display:grid;grid-template-columns:105px 1fr;gap:8px;padding:18px}figure{grid-row:1/4;transform:scale(.62);margin:0}i{flex:none}p,h2{margin:0}h2{font-size:23px}p{font-size:14px}}
-</style></head>
+</style><link rel="stylesheet" href="wallet.css"></head>
 <body><header><a id="back" href="/">← Portfolio</a><select id="lang"><option value="de">Deutsch</option><option value="en">English</option><option value="ro">Română</option></select></header>
-<main><small>♠ ONYX</small><h1></h1><nav></nav></main><script src="language.js"></script><script src="lobby.js"></script></body></html>
+<main><small>♠ ONYX</small><h1></h1><div id="account"><button id="playerSummary"></button><button id="topup" hidden></button><span id="heldChips"></span></div><dialog id="playerDialog"></dialog><nav></nav></main><script src="language.js"></script><script src="wallet.js"></script><script src="lobby.js"></script></body></html>
