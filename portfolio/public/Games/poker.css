@@ -1,0 +1,38 @@
+#games{font:600 16px Georgia;color:var(--gold);background:#072e28;border:1px solid #e0be7755;border-radius:10px;padding:10px 15px;cursor:pointer}
+body:not(.poker) #poker,body:not(.poker) aside,.poker section,.poker footer{display:none}
+#poker{flex:1;display:grid;align-content:space-evenly;position:relative;padding:26px 0;gap:12px;text-align:center}
+#poker:before{content:'';position:absolute;inset:12px 3%;border:1px solid #dfbf7966;outline:1px solid #dfbf7933;outline-offset:-6px;border-radius:80px;z-index:-1}
+#bots{display:flex;justify-content:space-evenly;width:min(94%,960px);margin:auto}
+.person{width:clamp(105px,25vw,220px);display:grid;justify-items:center;gap:5px;align-content:end;--w:clamp(37px,6.6vh,66px)}
+.identity{border-radius:24px;padding:8px 13px;background:#041e1dd9;border:1px solid #b5c3a84f;font-weight:bold;font-size:15px}
+.identity em{display:inline-grid;place-items:center;background:var(--gold);color:#082722;border-radius:50%;width:18px;height:18px;font:700 12px Arial;margin-right:5px}
+.identity b{color:var(--gold);margin-left:10px}
+.active .identity{border-color:var(--gold);box-shadow:0 0 16px #fbc56555}
+.folded{opacity:.55}
+.status{color:#f4e3bd;font-size:13px;min-height:16px}
+.pair,#board{display:flex;align-items:center;justify-content:center;min-height:calc(var(--w)*1.45)}
+.pair{--over:calc(var(--w)*-.17)}
+#poker .back{border-width:3px;outline-width:1px;outline-offset:-6px}
+#poker .card strong{font-size:calc(var(--w)*.63)}
+#board{--w:clamp(45px,min(10vh,15.3vw),102px);gap:clamp(4px,1vw,12px);--over:0px;margin:12px 0}
+.slot{width:var(--w);height:calc(var(--w)*1.42);border-radius:8px;background:#00241d35;border:1px dashed #dfc78770}
+.stage{font:bold 16px Georgia;letter-spacing:4px;text-transform:uppercase;color:var(--gold)}
+#pool{display:inline-flex;align-items:center;gap:10px;border-radius:30px;background:#042a24aa;color:#ffe4aa;font-weight:bold;padding:7px 17px}
+#pool .disc{position:relative;left:0;top:0;width:25px;height:25px;margin:0;font-size:11px;--ink:#b43544}
+#hero .person{margin:auto;--w:clamp(57px,10.5vh,104px);width:100%}
+#notice{font: bold 20px Georgia;color:#ffe3ab;margin:0 auto 10px;max-width:85vw}
+#moves{min-height:48px;flex-wrap:wrap}
+#moves button{min-width:110px}
+aside{display:flex;justify-content:space-between;padding:15px 6vw max(15px,env(safe-area-inset-bottom));background:#021b19b0;color:#d4d8be;font:bold 12px Arial;text-transform:uppercase;letter-spacing:1.6px}
+#amount{width:100%;accent-color:#e2b76f;margin:24px 0}
+#raiseAmount{display:block;color:var(--gold);font:bold 25px Georgia;margin-top:12px}
+@media(max-width:720px){
+header{padding:0 3vw}.brand{font-size:15px;letter-spacing:1px;gap:3px}.brand svg{width:24px}#games{font-size:14px;padding:8px 4px}header button{width:34px;height:34px}header .row{gap:4px}
+#poker:before{border-radius:26px;inset:9px 5px}
+#bots{width:94%}.person{width:33%;--w:min(11vw,6.7vh)}
+.identity{font-size:12px;padding:6px 5px}.identity b{margin-left:4px}.identity em{width:14px;height:14px;font-size:10px;margin-right:2px}
+#moves{gap:5px}#moves button{font-size:14px;padding:0 10px;min-width:0}
+#notice{font-size:17px}.stage{font-size:13px}.status{font-size:12px}
+#poker{gap:8px;padding:21px 0}#hero .person{--w:min(19vw,10vh)}
+}
+@media(max-width:360px){.brand{font-size:0}.identity{font-size:11px}#moves button{padding:0 7px}}

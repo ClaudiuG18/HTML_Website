@@ -58,6 +58,10 @@ app.get("/sitemap.xml", (_, res) => {
   res.type("application/xml").send(seo.sitemap(get("settings"), projects));
 });
 app.use(express.json({ limit: "2mb" }));
+app.get(["/Games", "/Games/Blackjack", "/Games/Poker", "/Games/Cruce"], (req, res) => {
+  const page = /^\/Games\/?$/i.test(req.path) ? "index.html" : "play.html";
+  res.sendFile(path.join(__dirname, "public", "Games", page));
+});
 app.use(express.static(path.join(__dirname, "public"), { index: false }));
 app.use(
   "/admin",

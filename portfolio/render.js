@@ -82,7 +82,7 @@ module.exports = function render(s, lang, projects, p, path, token) {
   }
   return `<!doctype html><html lang="${l}"><head><link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48 64x64"><link rel="icon" href="/favicon.svg" type="image/svg+xml" sizes="any"><link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${heading || path.startsWith("/preview/") ? `<title>${title} | ${e(s.name)}</title><meta name="robots" content="noindex">` : metadata(s, p, l, e, token)}<link rel="stylesheet" href="/portfolio.css"><script src="/theme.js"></script></head>
  <body id="home"><header><div class="wrap"><a href="${home}" class="logo" aria-label="${e(s.name)}"><span>&lt;</span>CG<span>/&gt;</span></a>
- <nav id="nav"><a href="${home}#home">Home</a><a href="${home}#projects">${more}</a><a href="${home}#about">${about}</a></nav>
+ <nav id="nav"><a href="${home}#home">Home</a><a href="${home}#projects">${more}</a><a href="${home}#about">${about}</a><a href="/Games?from=${l}">${t("Games", "Spiele")}</a></nav>
  <div class="actions"><a class="language" href="${e(heading || path.startsWith("/preview/") ? path + "?lang=" + t("de", "en") : urlFor(s, p, t("de", "en")))}" hreflang="${t("de", "en")}">${t("DE", "EN")}</a>
  <button id="theme" aria-label="${t("Switch theme", "Farbschema wechseln")}">☼</button>
  <a class="btn" href="mailto:${e(s.email)}" aria-label="${contact}">${mail}<span>${contact}</span></a><button id="menu" aria-label="Menu" aria-expanded="false">${menu}</button></div></div></header>
