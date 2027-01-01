@@ -28,3 +28,19 @@ test('One Hand Jack rejects unfunded or invalid stakes and preserves the best pa
  assert.equal(lost.best,500)
  assert.equal(lost.rounds,2)
 })
+
+test('three visible symbols per reel, aligned with the paid center before and after each spin',()=>{
+ const {jackStrip}=require('./public/Games/jack')
+ for(let column=0;column<3;column++)for(let current=0;current<5;current++){
+  const window=jackStrip(column,current)
+  assert.equal(window.length,3)
+  assert.equal(new Set(window).size,3)
+  assert.equal(window[1],current)
+  for(let previous=0;previous<5;previous++){
+   const strip=jackStrip(column,current,previous)
+   assert.deepEqual(strip.slice(0,3),jackStrip(column,previous))
+   assert.deepEqual(strip.slice(-3),window)
+   assert.ok(strip.length>=13)
+  }
+ }
+})

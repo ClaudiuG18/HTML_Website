@@ -12,26 +12,43 @@ function jackRound(state,random=Math.random){
  return {...state,reels,bank:bank-bet+win,win,rounds:state.rounds+1,
   wins:state.wins+Number(win>0),best:Math.max(state.best,win)}
 }
-if(typeof module!=='undefined')module.exports={jackRound,jackPrizes}
+// Each physical strip loops in its own order. Only the center stop pays.
+const jackStrips=[[0,2,4,1,3],[4,2,0,3,1],[1,2,3,0,4]]
+function jackStrip(column,center,previous){
+ const strip=jackStrips[column],size=strip.length
+ const start=strip.indexOf(previous??center)
+ const steps=previous==null?0:(2+column)*size+(strip.indexOf(center)-start+size)%size
+ return Array.from({length:steps+3},(_,k)=>strip[(start+k+size-1)%size])
+}
+if(typeof module!=='undefined')module.exports={jackRound,jackPrizes,jackStrip}
 
 function openJack(){
  document.body.classList.add('jackMode')
  document.title='One Hand Jack · ONYX'
  const root=$('#jack')
  root.hidden=false
+ const defs='<svg class="jackDefs" aria-hidden="true"><defs>'+
+  [['ruby','#ff7764','#eb1031','#780024'],['lime','#fffcb6','#ffdb1c','#db7f00'],
+   ['orange','#ffdf69','#ff9004','#db3c00'],['grape','#d69afd','#7e2bb0','#370b63'],
+   ['leaf','#8ccf42','#129443','#044722'],['seven','#faadff','#a348d9','#4f0e78']]
+  .map(([id,a,b,c])=>'<radialGradient id="jack-'+id+'" cx=".32" cy=".22" r=".8"><stop stop-color="'+a+'"/><stop offset=".54" stop-color="'+b+'"/><stop offset="1" stop-color="'+c+'"/></radialGradient>').join('')+
+  '</defs></svg>'
+ const leaf='<path d="M47 19Q20 -6 9 22Q27 38 47 19Z" fill="url(#jack-leaf)" stroke="#14521d" stroke-width="2"/><path d="M46 19L19 19" stroke="#ddfa8a" stroke-width="1.5"/>'
  const art=[
-  '<path fill="none" stroke="#25502a" stroke-width="5" d="M25 66Q31 32 61 12Q49 36 70 61"/><path fill="#3c913b" d="M58 14Q23 3 12 32Q45 40 58 14"/><g fill="#ce1438" stroke="#81102d" stroke-width="3"><circle cx="27" cy="68" r="21"/><circle cx="72" cy="62" r="21"/></g><path fill="none" stroke="white" stroke-width="6" d="M16 65Q17 58 24 57M61 60Q62 53 69 52"/>',
-  '<path fill="#30814b" d="M69 27Q44 29 38 5Q64 2 69 27"/><path fill="#ffcc24" stroke="#b16709" stroke-width="4" d="M13 68Q8 23 67 21Q88 5 87 30Q95 74 34 80Q7 96 13 68Z"/><path d="M26 50Q34 34 56 33" fill="none" stroke="#fff9ab" stroke-width="7"/>',
-  '<g fill="#f3a817" stroke="#924311" stroke-width="4"><circle cx="50" cy="17" r="10"/><circle cx="50" cy="78" r="12"/><path d="M11 76Q10 70 19 63C28 54 16 21 50 21S72 54 81 63Q90 70 89 76Z"/></g><path d="M34 52Q34 32 46 32M20 68H80" fill="none" stroke="#fff5a2" stroke-width="6"/>',
-  '<path fill="#22bfd1" stroke="#155481" stroke-width="4" d="M6 38L25 14H75L94 38L50 90Z"/><path fill="#147aa9" d="M7 38H93L50 88Z"/><path fill="#83f6ed" d="M29 38L50 15L71 38L50 87Z"/><path fill="#eaffff" d="M7 38L26 16L29 38M29 38H71L50 48"/>',
-  '<path fill="#d71e36" stroke="#801527" stroke-width="4" d="M14 13Q39 23 69 13L88 20Q58 54 56 89H26Q32 61 63 35Q31 46 25 36L21 48H10Z"/><path stroke="#ffafa3" fill="none" stroke-width="5" d="M22 24Q45 30 67 23M37 78L48 59"/>'
+  '<path fill="none" stroke="#215826" stroke-width="4" d="M26 56Q48 35 53 9Q54 29 69 57"/>'+leaf+
+  '<g fill="url(#jack-ruby)" stroke="#800820" stroke-width="2"><circle cx="30" cy="61" r="24"/><circle cx="68" cy="67" r="25"/></g><path fill="none" stroke="white" stroke-width="5" d="M15 57Q16 49 24 48M53 62Q54 54 62 53"/>',
+  '<path fill="url(#jack-lime)" stroke="#bb6c05" stroke-width="2.5" d="M11 70Q9 25 65 21Q89 4 87 30Q96 75 34 83Q5 99 11 70Z"/><path d="M23 51Q31 34 53 33" fill="none" stroke="#fffacc" stroke-width="6"/><g transform="translate(22 -4) rotate(12 45 18)">'+leaf+'</g>',
+  '<ellipse cx="50" cy="56" rx="41" ry="37" fill="url(#jack-orange)" stroke="#b85106" stroke-width="2.5"/><path d="M22 48Q24 38 35 34" stroke="#fff1b1" stroke-width="5"/><path d="M48 26L56 8" stroke="#28522a" stroke-width="5"/><g transform="translate(95 4) scale(-1 1)">'+leaf+'</g>',
+  '<path d="M54 33Q59 7 80 10" stroke="#6b4007" stroke-width="5"/>'+leaf+
+  [[51,82],[40,66],[64,63],[27,46],[51,44],[75,39],[37,28],[62,26],[51,57]].map(([x,y])=>'<circle cx="'+x+'" cy="'+y+'" r="13" fill="url(#jack-grape)" stroke="#3b1250" stroke-width="2"/>').join(''),
+  '<path fill="url(#jack-seven)" stroke="#602569" stroke-width="8" d="M13 13Q39 23 69 13L88 20Q58 54 56 89H26Q32 61 63 35Q31 46 25 36L21 48H10Z"/><path fill="none" stroke="#ffda75" stroke-width="4" d="M13 13Q39 23 69 13L88 20Q58 54 56 89H26Q32 61 63 35Q31 46 25 36L21 48H10Z"/><path stroke="#ffeaff" fill="none" stroke-width="4" d="M22 24Q45 30 67 23M37 78L48 59"/>'
  ]
- const labels=L(['Cireșe','Lămâie','Clopot','Diamant','Șapte'],['Kirschen','Zitrone','Glocke','Diamant','Sieben'],['Cherries','Lemon','Bell','Diamond','Seven'])
+ const labels=L(['Cireșe','Lămâie','Portocală','Struguri','Șapte'],['Kirschen','Zitrone','Orange','Trauben','Sieben'],['Cherries','Lemon','Orange','Grapes','Seven'])
  const icon=i=>'<svg aria-hidden="true" viewBox="0 0 100 100">'+art[i]+'</svg>'
  const spinText=L('Rotește','Drehen','Spin'),betText=L('Miză','Einsatz','Bet')
  const balance=L('Fise virtuale','Virtuelle Chips','Virtual chips')
  const reset=L('Joc nou','Neues Spiel','New game')
- const ready=L('Alege miza și trage de manetă','Einsatz wählen und Hebel ziehen','Choose a bet and pull the lever')
+ const ready=L('Alege miza și apasă Rotește','Einsatz wählen und Drehen drücken','Choose your bet and tap Spin')
  const table=jackPrizes.map((x,i)=>'<span aria-label="3 × '+labels[i]+' · ×'+x+'">'+icon(i)+'×'+x+'</span>').join('')
  const fresh=()=>({bank:1000,bet:10,reels:[0,4,3],rounds:0,wins:0,best:0,win:0})
  let state=fresh(),busy=false
@@ -40,13 +57,13 @@ function openJack(){
   if([s.bank,s.rounds,s.wins,s.best,s.win].every(n=>Number.isSafeInteger(n)&&n>=0)&&jackBets.includes(s.bet)&&
     Array.isArray(s.reels)&&s.reels.length===3&&s.reels.every(i=>Number.isInteger(i)&&i>=0&&i<5))state=s
  }catch{}
- root.innerHTML='<div class="cabinet"><div class="marquee">✦ &nbsp; ONYX &nbsp; ✦</div><h1>One Hand Jack</h1>'+
+ root.innerHTML=defs+'<div class="cabinet"><div class="marquee">✦ &nbsp; ONYX &nbsp; ✦</div><h1>One Hand Jack</h1>'+
   '<div class="jackPay">'+table+'</div><div class="jackFace"><div class="jackWindows">'+
-  '<div class="jackReel"></div>'.repeat(3)+'</div><button id="lever" aria-label="'+spinText+'"><i></i></button></div>'+
-  '<div class="jackLine">'+L('3 identice · 2 cireșe oriunde ×2','3 gleiche · 2 Kirschen beliebig ×2','3 matching · 2 cherries anywhere ×2')+'</div>'+
+  '<div class="jackReel"></div>'.repeat(3)+'</div><div class="jackPayline" aria-hidden="true"></div></div>'+
+  '<div class="jackLine">'+L('Linia verde · 3 identice sau 2 cireșe ×2','Grüne Linie · 3 gleiche oder 2 Kirschen ×2','Green line · 3 matching or 2 cherries ×2')+'</div>'+
   '<div id="jackMessage" role="status"></div><div class="jackMeters"><div>'+balance+'<b id="jackBank"></b></div>'+
-  '<div>'+L('Câștig','Gewinn','Payout')+'<b id="jackWin"></b></div></div>'+
-  '<div class="jackControls"><button id="less" aria-label="− '+betText+'">−</button><div>'+betText+'<b id="stake"></b></div>'+
+  '<div>'+L('Câștig','Gewinn','Payout')+'<b id="jackWin"></b></div><div>'+betText+'<b id="stake"></b></div></div>'+
+  '<div class="jackControls"><button id="less" aria-label="− '+betText+'">−</button>'+
   '<button id="more" aria-label="+ '+betText+'">+</button><button id="spin" class="primary"></button></div>'+
   '<button id="jackAudio" type="button"></button><div id="jackAudioNote" role="status"></div></div>'
  const testSound=$('#jackAudio'),audioNote=$('#jackAudioNote')
@@ -103,13 +120,15 @@ function openJack(){
   $('#stake').textContent=fmt(state.bet)
   $('#less').disabled=busy||index===0||!state.bank
   $('#more').disabled=busy||!(jackBets[index+1]<=state.bank)
-  $('#lever').disabled=busy||!state.bank
   $('#spin').disabled=busy
   $('#spin').textContent=state.bank?spinText:reset
  }
+ function stopped(i){
+  return '<div class="jackStrip">'+jackStrip(i,state.reels[i]).map(icon).join('')+'</div>'
+ }
  function show(){
   if(state.bank<state.bet)state.bet=jackBets.filter(n=>n<=state.bank).pop()||1
-  reels.forEach((el,i)=>el.innerHTML=icon(state.reels[i]))
+  reels.forEach((el,i)=>el.innerHTML=stopped(i))
   $('#jackBank').textContent=fmt(state.bank)
   $('#jackWin').textContent=fmt(state.win)
   const outcome=!state.rounds?ready:!state.bank?L('Ai rămas fără fise','Keine Chips mehr','Out of chips'):
@@ -143,15 +162,16 @@ function openJack(){
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
   reelSound(reduced)
   reels.forEach((el,i)=>{
-   const count=9+i*3,ms=reduced?120:850+i*310
+   const ms=reduced?120:850+i*310
    if(!reduced){
-    const symbols=[old.reels[i],...Array.from({length:count-1},(_,k)=>(i+k)%5),state.reels[i]]
-    el.innerHTML='<div>'+symbols.map(icon).join('')+'</div>'
+    const symbols=jackStrip(i,state.reels[i],old.reels[i])
+    const count=symbols.length-3
+    el.innerHTML='<div class="jackStrip">'+symbols.map(icon).join('')+'</div>'
     el.firstElementChild.animate?.([{transform:'translateY(0)'},{transform:'translateY(-'+count*100+'%)'}],
      {duration:ms,easing:'cubic-bezier(.36,.03,.32,1)',fill:'forwards'})
    }
    setTimeout(()=>{
-    el.innerHTML=icon(state.reels[i])
+    el.innerHTML=stopped(i)
     if(!reduced||i===2)brake()
     if(i===2){
      busy=false;root.classList.remove('jackRunning');show()
@@ -160,14 +180,14 @@ function openJack(){
    },ms)
   })
  }
- $('#spin').onclick=$('#lever').onclick=spin
+ $('#spin').onclick=spin
  $('#help').onclick=()=>info('One Hand Jack','<p>'+L(
-  'Începi cu 1.000 de fise virtuale. Alege miza cu − și +, apoi apasă Rotește sau maneta. Contează doar linia centrală. Fiecare rolă alege independent unul dintre cele cinci simboluri, cu șanse egale.',
-  'Du startest mit 1.000 virtuellen Chips. Wähle mit − und + den Einsatz und drücke Drehen oder den Hebel. Nur die mittlere Linie zählt. Jede Walze zeigt unabhängig eines der fünf gleich wahrscheinlichen Symbole.',
-  'Start with 1,000 virtual chips. Set your bet with − and +, then tap Spin or the lever. Only the center line counts. Each reel independently picks one of five equally likely symbols.')+'</p><p>'+L(
-  'Trei simboluri identice plătesc miza înmulțită cu valoarea afișată. Exact două cireșe, în orice poziție, plătesc dublu. Plata include miza. La zero fise poți începe un joc nou gratuit.',
-  'Drei gleiche Symbole zahlen den Einsatz mal dem angezeigten Faktor. Genau zwei Kirschen an beliebiger Position zahlen doppelt. Der Einsatz ist enthalten. Bei null Chips kannst du kostenlos neu starten.',
-  'Three matching symbols pay the displayed multiple of your bet. Exactly two cherries anywhere pay double. Payouts include the stake. At zero chips you can start a new game for free.')+'</p>')
+  'Începi cu 1.000 de fise virtuale. Alege miza cu − și +, apoi apasă Rotește. Contează doar rândul central, marcat cu verde. Fiecare rolă alege independent unul dintre cele cinci simboluri, cu șanse egale.',
+  'Du startest mit 1.000 virtuellen Chips. Wähle mit − und + den Einsatz und drücke Drehen. Nur die grüne Linie in der Mitte zählt. Jede Walze zeigt unabhängig eines der fünf gleich wahrscheinlichen Symbole.',
+  'Start with 1,000 virtual chips. Set your bet with − and +, then tap Spin. Only the green center line counts. Each reel independently picks one of five equally likely symbols.')+'</p><p>'+L(
+  'Trei simboluri identice plătesc miza înmulțită cu valoarea afișată. Exact două cireșe pe linia verde plătesc dublu. Plata include miza. La zero fise poți începe un joc nou gratuit.',
+  'Drei gleiche Symbole zahlen den Einsatz mal dem angezeigten Faktor. Genau zwei Kirschen auf der grünen Linie zahlen doppelt. Der Einsatz ist enthalten. Bei null Chips kannst du kostenlos neu starten.',
+  'Three matching symbols pay the displayed multiple of your bet. Exactly two cherries on the green line pay double. Payouts include the stake. At zero chips you can start a new game for free.')+'</p>')
  $('#stats').onclick=()=>info(L('Statistici','Statistik','Statistics'),[
   [L('Rotiri','Drehungen','Spins'),state.rounds],[L('Câștiguri','Gewinne','Wins'),state.wins],
   [L('Record','Höchstgewinn','Best payout'),state.best],[L('Rezultat net','Netto','Net result'),state.bank-1000]
