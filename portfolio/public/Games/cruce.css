@@ -32,3 +32,21 @@ dialog.trickBook{width:min(94vw,460px);max-height:86svh;overflow:auto;padding:20
 .trickBook .played button{margin-top:11px}
 .trickBook>button{position:sticky;bottom:0}
 @media(max-height:740px){#cruce{gap:5px}.arena{min-height:calc(var(--card)*3 + 120px)}}
+body.inLobby #cruce,body.inLobby #stats{display:none}
+#roomBar:not([hidden]){display:flex;align-items:center;justify-content:center;gap:12px;padding:8px 8px 0;color:var(--gold);font-size:13px}
+#roomBar button,.roomSeat button{height:34px;padding:0 12px;font-size:13px}
+#roomLobby:not([hidden]){display:grid;place-items:center;flex:1;padding:20px 10px}
+.roomPanel{width:min(440px,94vw);padding:24px;border:1px solid #e8c07366;border-radius:22px;background:#052a25;text-align:center}
+.roomPanel h2{font-size:30px;letter-spacing:2px}
+.roomPanel p{color:#d4e4db;line-height:1.45;font-size:15px}
+.roomPanel label,.roomPanel h3{display:block;color:var(--gold);text-align:left;margin:16px 0 7px;font-size:14px}
+.roomPanel input{background:#031e1b;color:white;border:1px solid #ebdaa359;border-radius:10px;font:16px Arial;width:100%;margin-top:7px;padding:12px}
+#roomCode{text-transform:uppercase;letter-spacing:3px}
+.roomPanel>button{width:100%;margin-top:10px}
+.roomSeat{display:flex;align-items:center;gap:8px;min-height:42px;border-bottom:1px solid #fff2}
+.roomSeat span{font-size:12px;color:#b8cfc0;margin-left:auto}
+.roomSeat strong,.cross .cn{overflow:hidden;text-overflow:ellipsis}
+.cross .cp1 .cn,.cross .cp3 .cn{max-width:23vw}
+.cross .uc{flex-shrink:0}
+#roomNote:empty{display:none}
+@media(max-width:500px){.roomPanel{padding:16px}.roomSeat strong{font-size:14px}.cross .cn{max-width:78vw}.cross .prompt{max-width:96vw;overflow-wrap:anywhere}.cross .played{min-width:0}.cross .played span{max-width:17vw;overflow:hidden;text-overflow:ellipsis}}

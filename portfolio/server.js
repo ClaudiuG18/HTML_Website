@@ -57,6 +57,21 @@ app.get("/sitemap.xml", (_, res) => {
   ).map((row) => JSON.parse(row.live));
   res.type("application/xml").send(seo.sitemap(get("settings"), projects));
 });
+const rooms = require("./cruce-rooms").createService(path.join(root, "cruce.db"));
+const roomLimit = rateLimit({ windowMs: 60000, limit: 900 });
+const joinLimit = rateLimit({ windowMs: 60000, limit: 40 });
+app.post("/Games/Cruce/room", roomLimit, express.json({ limit: "1kb" }),
+  (req, res, next) => ["create", "join"].includes(req.body?.op) ? joinLimit(req,res,next) : next(),
+  (req, res, next) => {
+    res.set("Cache-Control", "no-store");
+    if (!req.is("application/json") || req.get("Sec-Fetch-Site") === "cross-site")
+      return res.status(403).json({error:"invalid"});
+    try { res.json(rooms.request(req.body)); }
+    catch (e) {
+      if (e.codeName) return res.status(400).json({error:e.codeName});
+      next(e);
+    }
+  });
 app.use(express.json({ limit: "2mb" }));
 app.get(["/Games", "/Games/Blackjack", "/Games/Poker", "/Games/Cruce"], (req, res) => {
   const page = /^\/Games\/?$/i.test(req.path) ? "index.html" : "play.html";
