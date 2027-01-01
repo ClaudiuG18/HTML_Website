@@ -159,3 +159,49 @@ html:is(:fullscreen,:-webkit-full-screen){overflow:auto;background:#170711}
 #jackBoxes .opened i{transform:rotateX(125deg)}
 #jackBoxes .opened b{box-shadow:0 -6px 14px #ffe096}
 @media(max-height:700px){#jackBoxes>div{width:80%;row-gap:5px}#jackBoxes{gap:4%}}
+
+/* Cabinet controls and local collection */
+#jackOptions{position:absolute;top:10px;left:10px;width:40px;height:40px;padding:0;border-radius:12px;background:#1a101a99;font:22px Arial;color:#ffe7b4}
+@media(max-height:790px),(max-width:480px){#jackOptions{width:36px;height:36px;top:5px;left:7px}}
+#jackToast:not([hidden]){position:absolute;z-index:15;top:5px;left:50%;transform:translateX(-50%);width:calc(100% - 92px);border:1px solid #efc275;border-radius:15px;background:#261323;color:#ffe6a1;padding:8px 4px;box-shadow:0 6px 16px #11011299;font:bold 14px/1.3 Georgia;pointer-events:none}
+@media(prefers-reduced-motion:no-preference){
+ #jackToast:not([hidden]){animation:jackAward .32s ease-out}
+ @keyframes jackAward{from{opacity:0;transform:translate(-50%,-10px) scale(.93)}}
+}
+.jackMode dialog:has(#jackPrefs){padding:18px;background:linear-gradient(145deg,#321823,#130e1a);scrollbar-width:thin}
+#jackPrefs{text-align:left;font-size:15px}
+#jackPrefs b{display:block;color:#ffdfa0;margin:12px 0 6px}
+.jackSkins{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-bottom:12px}
+#jackPrefs button{display:grid;place-items:center;gap:3px;color:#fff4d8;background:linear-gradient(145deg,#a61e37,#39081a);font:bold 14px Georgia;padding:7px 2px;white-space:normal;margin:0;border:2px solid transparent;border-radius:12px}
+#jackPrefs button span{font:22px Georgia;color:#ffdd92}
+#jackPrefs #jackSkin1{background:linear-gradient(145deg,#086a71,#072443)}
+#jackPrefs #jackSkin2{background:linear-gradient(145deg,#8024ad,#11174a)}
+#jackPrefs #jackSkin3{background:linear-gradient(145deg,#98562a,#351614)}
+#jackPrefs button[aria-pressed=true]{border-color:#ffda8b;box-shadow:inset 0 0 0 2px #190e16}
+#jackPrefs label{display:flex;align-items:center;gap:10px;min-height:40px}
+#jackPrefs input{accent-color:#ffc875;margin:0;min-width:0;height:22px;width:22px}
+#jackPrefs input[type=range]{flex:1}
+#jackLevel{width:4ch;text-align:right}
+.jackMedal{padding:5px 0;border-top:1px solid #ffffff19;color:#c1b6bb;font-size:14px}
+.jackMedal.earned{color:#ffdc88;font-weight:bold}
+
+/* The reel symbols and payout table are shared by all skins. */
+[data-jack-theme="1"] main{background:repeating-linear-gradient(60deg,#eac16e0c 0 2px,transparent 2px 48px),repeating-linear-gradient(-60deg,#eac16e0c 0 2px,transparent 2px 48px),radial-gradient(ellipse at top,#12696c,#071225 80%)}
+[data-jack-theme="1"] .cabinet{border-radius:8px;--brass:linear-gradient(120deg,#a97622,#ffe6a4 30%,#c88a25 60%,#ffe39a)}
+[data-jack-theme="1"] #jack:not(.freeMode) .cabinet{background:linear-gradient(155deg,#137578,#081838 42%,#092a3b 80%,#108285) padding-box,var(--brass) border-box}
+[data-jack-theme="1"] .cabinet h1{font-style:normal;font-variant:small-caps;text-shadow:0 2px #84622c,0 4px #081335}
+[data-jack-theme="1"] .marquee:before,[data-jack-theme="1"] .marquee:after{background:conic-gradient(from 150deg at top,#d9ac51 60deg,transparent 0) center/14px 12px}
+[data-jack-theme="1"] .jackPools div{background:#052632;border-radius:2px}
+[data-jack-theme="2"] main{background:linear-gradient(#ff77e511 1px,transparent 1px) center/36px 36px,linear-gradient(90deg,#ff77e511 1px,transparent 1px) center/36px 36px,radial-gradient(ellipse at 50% 70%,#812575,#1b1044 58%,#070820)}
+[data-jack-theme="2"] .cabinet{--brass:linear-gradient(125deg,#77ffff,#bda7ff 35%,#ff7bde 65%,#68f3ff);box-shadow:0 0 32px #e653e555,inset 0 0 22px #331e88}
+[data-jack-theme="2"] #jack:not(.freeMode) .cabinet{background:linear-gradient(155deg,#4d167d,#0d0a31 40%,#270a49) padding-box,var(--brass) border-box}
+[data-jack-theme="2"] .cabinet h1{color:#fff;font-family:Arial,sans-serif;letter-spacing:-.05em;text-shadow:2px 2px #e020ba,-2px -1px #007bff}
+[data-jack-theme="2"] .jackReel{background:linear-gradient(#665399,#ebd6ff 20%,white 50%,#d1faff 80%,#5862af)}
+[data-jack-theme="2"] .jackPools div{background:#110926;color:#86faff}
+[data-jack-theme="2"] .jackPools div:last-child{color:#ff98ed}
+[data-jack-theme="3"] main{background:repeating-linear-gradient(90deg,#20090777 0 3px,transparent 3px 76px),radial-gradient(ellipse,#905239,#23100b)}
+[data-jack-theme="3"] .cabinet{border-radius:42px 42px 9px 9px;--brass:linear-gradient(110deg,#946240,#ffe4b2,#c48a51,#f7d596)}
+[data-jack-theme="3"] #jack:not(.freeMode) .cabinet{background:repeating-linear-gradient(3deg,#280c051f 0 2px,transparent 2px 8px),linear-gradient(150deg,#91411b,#341711 55%,#6a321c) padding-box,var(--brass) border-box;background-clip:padding-box,padding-box,border-box}
+[data-jack-theme="3"] .cabinet h1{font-style:normal;font-weight:900;color:#ffe0ac;text-shadow:0 2px #7f3319,0 4px #2c1109}
+[data-jack-theme="3"] .marquee:before,[data-jack-theme="3"] .marquee:after{content:'★';background:none;height:auto}
+[data-jack-theme="3"] .jackPools div{background:#28140d;border:3px double #b18456;color:#ffe2b7}

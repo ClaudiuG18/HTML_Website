@@ -129,7 +129,69 @@ function jackChoice(state,action,random=Math.random){
 function jackTier(ratio){
  return ratio>=50?'JACKPOT':ratio>=20?'MEGA WIN':ratio>=10?'BIG WIN':ratio>=5?'NICE WIN':'WIN'
 }
-if(typeof module!=='undefined')module.exports={openChest,jackWheel,jackPools,jackFactor,jackBonus,jackChoice,jackTier,jackRound,jackPrizes,jackStrip,jackLines}
+function jackAwards(s){
+ const multi=s.lineCount===3&&s.sector==null&&s.chest==null&&s.rounds>0&&
+  jackLines(s.reels,s.grid).filter(line=>line.factor).length>=2
+ return Object.entries({
+  first:s.wins>0,multi,free:s.freePlayed>0,wild:s.sticky>0,
+  wheel:s.sector!=null,chest:s.opened>0,pair:s.respin,
+  double:s.attempts===4&&s.lastChoice==='won',pot:s.potWin>0
+ }).filter(([,earned])=>earned).map(([id])=>id)
+}
+
+// Independent from the effects mixer. Load only after opting in and interacting.
+function jackMusic(prefs,onError){
+ let audio,loading,channels=[],bonus=false
+ function mix(){
+  channels.forEach((gain,i)=>{
+   gain.gain.setTargetAtTime(prefs.music&&!document.hidden&&i===Number(bonus)?prefs.volume/100:0,audio.currentTime,.09)
+  })
+ }
+ function fail(){
+  loading=null
+  prefs.music=false
+  mix()
+  onError()
+ }
+ async function load(){
+  const buffers=await Promise.all(['lounge','bonus'].map(async name=>{
+   const response=await fetch('/Games/jack-'+name+'.mp3')
+   if(!response.ok)throw Error('Music unavailable')
+   return audio.decodeAudioData(await response.arrayBuffer())
+  }))
+  channels=buffers.map(buffer=>{
+   const source=audio.createBufferSource(),gain=audio.createGain()
+   source.buffer=buffer
+   source.loop=true
+   gain.gain.value=0
+   source.connect(gain)
+   gain.connect(audio.destination)
+   source.start()
+   return gain
+  })
+  mix()
+ }
+ function sync(){
+  try{
+   if(!prefs.music||document.hidden){
+    mix()
+    if(audio)audio.suspend().catch(()=>{})
+    return
+   }
+   audio??=new (window.AudioContext||window.webkitAudioContext)()
+   if(audio.state!=='running')audio.resume().catch(()=>{})
+   if(!loading)loading=load().catch(fail)
+   mix()
+  }catch{fail()}
+ }
+ document.addEventListener?.('click',()=>{
+  if(prefs.music&&audio?.state!=='running')sync()
+ },true)
+ document.addEventListener?.('visibilitychange',sync)
+ return {sync,mix,scene(active){bonus=!!active;mix()}}
+}
+
+if(typeof module!=='undefined')module.exports={jackAwards,openChest,jackWheel,jackPools,jackFactor,jackBonus,jackChoice,jackTier,jackRound,jackPrizes,jackStrip,jackLines}
 
 function openJack(){
  document.body.classList.add('jackMode')
@@ -164,7 +226,7 @@ function openJack(){
  const reset=L('Joc nou','Neues Spiel','New game')
  const ready=L('Alege miza și apasă Rotește','Einsatz wählen und Drehen drücken','Choose your bet and tap Spin')
  const table=jackPrizes.map((x,i)=>'<span aria-label="3 × '+labels[i]+' · ×'+x+'">'+icon(i)+'×'+x+'</span>').join('')
- const fresh=()=>({coins:0,opened:0,sticky:0,pots:jackSeeds.slice(),progress:0,bank:1000,bet:10,reels:[0,4,3],free:0,bonus:0,freePlayed:0,risk:0,history:[],rounds:0,wins:0,best:0,win:0})
+ const fresh=()=>({coins:0,opened:0,sticky:0,pots:jackSeeds.slice(),progress:0,bank:1000,bet:10,reels:[0,4,3],grid:jackGrid([0,4,3]),held:[],free:0,bonus:0,freePlayed:0,risk:0,history:[],rounds:0,wins:0,best:0,win:0})
  let state=fresh(),busy=false
  try{
   const s=JSON.parse(localStorage.onyxJack)
@@ -183,7 +245,7 @@ function openJack(){
  state.pots=jackSeeds.map((seed,i)=>Number.isSafeInteger(state.pots?.[i])&&state.pots[i]>=seed?state.pots[i]:seed)
  if(!Number.isInteger(state.progress)||state.progress<0||state.progress>=wheelEvery)state.progress=0
  if(!Array.isArray(state.held)||state.held.length>2||state.held.some(i=>![0,1,2].includes(i)))state.held=[]
- root.innerHTML=defs+'<div class="cabinet"><div class="marquee">✦ &nbsp; ONYX &nbsp; ✦</div><h1>One Hand Jack</h1><button id="jackFull"></button>'+
+ root.innerHTML=defs+'<div class="cabinet"><div class="marquee">✦ &nbsp; ONYX &nbsp; ✦</div><h1>One Hand Jack</h1><button id="jackOptions">☰</button><div id="jackToast" role="status" hidden></div><button id="jackFull"></button>'+
   '<div class="jackPools">'+jackNames.map((name,i)=>'<div>'+name+'<b id="pool'+i+'"></b></div>').join('')+'</div>'+
   '<div class="jackPay">'+table+'</div><div class="jackFace"><div class="jackWindows">'+
   '<div class="jackReel"></div>'.repeat(3)+'</div><div class="jackPayline" aria-hidden="true"></div>'+
@@ -241,7 +303,89 @@ function openJack(){
   pulse(3000,0,.13,.46,true)
  }
  const reels=[...root.querySelectorAll('.jackReel')]
- const save=()=>{try{localStorage.onyxJack=JSON.stringify(state)}catch{}}
+ const themes=['Classic Fruits','Egyptian Gold','Neon Nights','Wild West']
+ const medals={
+  first:L('Prima rotire câștigătoare','Erster Gewinndreh','First winning spin'),
+  multi:L('Două sau trei linii câștigătoare','Zwei oder drei Gewinnlinien','Two or three winning lines'),
+  free:L('Joacă o rotire gratuită','Ein Freispiel spielen','Play a free spin'),
+  wild:L('Blochează un WILD','Ein WILD fixieren','Lock a WILD'),
+  wheel:L('Învârte roata bonus','Am Bonusrad drehen','Spin the bonus wheel'),
+  chest:L('Deschide un cufăr','Eine Truhe öffnen','Open a chest'),
+  pair:L('Deblochează reînvârtirea','Erneutes Drehen freischalten','Unlock a respin'),
+  double:L('Patru dublări consecutive','Viermal in Folge verdoppeln','Four doubles in a row'),
+  pot:L('Câștigă un jackpot progresiv','Progressiven Jackpot gewinnen','Win a progressive jackpot')
+ }
+ const prefs={theme:0,volume:30,music:false}
+ try{
+  const p=JSON.parse(localStorage.onyxJackPrefs)
+  if(Number.isInteger(p.theme)&&themes[p.theme])prefs.theme=p.theme
+  if(Number.isInteger(p.volume)&&p.volume>=0&&p.volume<=100)prefs.volume=p.volume
+  prefs.music=p.music===true
+ }catch{}
+ const remember=()=>{try{localStorage.onyxJackPrefs=JSON.stringify(prefs)}catch{}}
+ function applyTheme(){
+  document.body.setAttribute('data-jack-theme',String(prefs.theme))
+  themes.forEach((_,i)=>$('#jackSkin'+i)?.setAttribute('aria-pressed',String(i===prefs.theme)))
+ }
+ applyTheme()
+ let pending=[],toastTimer
+ const trophies=new Set(Array.isArray(state.trophies)?Object.keys(medals).filter(id=>state.trophies.includes(id)):[])
+ function save(){
+  for(const id of jackAwards(state)){
+   if(!trophies.has(id)){trophies.add(id);pending.push(id)}
+  }
+  state.trophies=[...trophies]
+  try{localStorage.onyxJack=JSON.stringify(state)}catch{}
+ }
+ if(jackAwards(state).some(id=>!trophies.has(id))){save();pending=[]}
+ const title=L('Setări și trofee','Einstellungen & Pokale','Settings & trophies')
+ const awardTitle=L('Trofee','Pokale','Trophies')
+ const options=$('#jackOptions')
+ options.setAttribute('aria-label',title)
+ options.title=title
+ function notify(){
+  if(!pending.length)return
+  const toast=$('#jackToast')
+  clearTimeout(toastTimer)
+  toast.textContent='🏆 '+medals[pending[0]]+(pending.length>1?'  +'+(pending.length-1):'')
+  toast.hidden=false
+  pending=[]
+  toastTimer=setTimeout(()=>{toast.hidden=true},2400)
+ }
+ const music=jackMusic(prefs,()=>{
+  remember()
+  if($('#jackMusic'))$('#jackMusic').checked=false
+  const msg=L('Muzica nu s-a încărcat. Încearcă din nou.','Musik konnte nicht geladen werden. Bitte erneut versuchen.','Music could not load. Try again.')
+  if($('#jackAudioError'))$('#jackAudioError').textContent=msg
+ })
+ options.onclick=()=>{
+  if(busy)return
+  info(title,'<div id="jackPrefs"><b>'+L('Temă','Design','Theme')+'</b><div class="jackSkins">'+
+   themes.map((name,i)=>'<button id="jackSkin'+i+'"><span aria-hidden="true">'+['♣','☥','✧','★'][i]+'</span>'+name+'</button>').join('')+
+   '</div><label><input id="jackMusic" type="checkbox">'+L('Muzică de fundal','Hintergrundmusik','Background music')+'</label>'+
+   '<label>'+L('Volum','Lautstärke','Volume')+'<input type="range" min="0" max="100" id="jackVolume"><output id="jackLevel"></output></label>'+
+   '<div id="jackAudioError" role="status"></div><b>🏆 '+awardTitle+' · '+trophies.size+'/'+Object.keys(medals).length+'</b>'+
+   Object.entries(medals).map(([id,label])=>'<div class="jackMedal'+(trophies.has(id)?' earned">✓ ':'">○ ')+label+'</div>').join('')+'</div>')
+  applyTheme()
+  themes.forEach((_,i)=>$('#jackSkin'+i).onclick=()=>{prefs.theme=i;applyTheme();remember()})
+  const toggle=$('#jackMusic'),volume=$('#jackVolume')
+  toggle.checked=prefs.music
+  toggle.onchange=()=>{
+   $('#jackAudioError').textContent=''
+   prefs.music=toggle.checked
+   remember()
+   music.sync()
+  }
+  volume.value=prefs.volume
+  $('#jackLevel').textContent=prefs.volume+'%'
+  volume.oninput=()=>{
+   prefs.volume=Number(volume.value)
+   $('#jackLevel').textContent=prefs.volume+'%'
+   remember()
+   music.mix()
+  }
+ }
+
  const collect=L('Încasează','Nehmen','Collect')
  const double=L('Dublează','Verdoppeln','Double up')
  const red=L('Roșu','Rot','Red'),black=L('Negru','Schwarz','Black')
@@ -482,6 +626,8 @@ function openJack(){
    (state.coinColumn===i&&state.sector==null&&state.chest==null?'<span class="jackCoin" aria-hidden="true">★</span>':'')
  }
  function show(){
+  music.scene(state.free||state.respin||state.wheel||state.boxes||state.cardMode)
+  notify()
   if(!state.free&&!state.risk&&!state.respin&&!state.wheel&&!state.boxes&&state.bank<state.bet)state.bet=jackBets.filter(n=>n<=state.bank).pop()||1
   reels.forEach((el,i)=>el.innerHTML=stopped(i))
   $('#jackBank').textContent=fmt(state.bank-state.risk)

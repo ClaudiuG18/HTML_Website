@@ -264,3 +264,19 @@ test('wilds stay pinned through free spins, extensions and reload, then release'
  s=spinGrid(s.risk?jackChoice(s,'collect'):s,[1,2,3])
  assert.notEqual(s.grid[0][0],5)
 })
+
+const {jackAwards}=require('./public/Games/jack')
+test('Jack awards distinguish spin lines, legacy saves and bonus results',()=>{
+ const s={...start,reels:[0,0,0],grid:[[0,0,0],[1,0,1],[0,0,0]],wins:1,rounds:1}
+ assert.deepEqual(jackAwards(start),[])
+ assert.deepEqual(jackAwards(s),['first'])
+ s.lineCount=3
+ assert.deepEqual(jackAwards(s),['first','multi'])
+ assert.deepEqual(jackAwards({...s,sector:0}),['first','wheel'])
+ assert.deepEqual(jackAwards({...s,chest:0,opened:1}),['first','chest'])
+})
+test('Jack bonus awards require actual events',()=>{
+ assert.deepEqual(jackAwards({attempts:4,lastChoice:'lost',free:5,wheel:true}),[])
+ assert.deepEqual(jackAwards({attempts:4,lastChoice:'won',freePlayed:1,sticky:4,respin:true,potWin:1000}),
+  ['free','wild','pair','double','pot'])
+})
