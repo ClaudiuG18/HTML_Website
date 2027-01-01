@@ -319,7 +319,22 @@ function openJack(){
   '<button id="more" aria-label="+ '+betText+'">+</button><button id="spin" class="primary"></button></div>'+
   '<div id="jackActions" hidden><button class="primary" id="collectJack"></button><button id="halfJack"></button><button id="doubleJack"></button></div></div>'
  const effects=new Map()
- let payoutSound
+ let payoutSound,loadingWin=false
+ // Floraphonic – You Win Sequence 1. Decode once on the unlocked effects context.
+ async function prepareWin(){
+  if(!enabled||!ctx||loadingWin||effects.has('win'))return
+  loadingWin=true
+  try{
+   const response=await fetch('/Games/jack-win.mp3')
+   if(response.ok)effects.set('win',await ctx.decodeAudioData(await response.arrayBuffer()))
+  }catch{
+   // Use the short chip sound this round and retry on the next spin.
+  }finally{loadingWin=false}
+ }
+ function stopPayout(){
+  payoutSound?.stop()
+  payoutSound=null
+ }
  function effect(kind,duration,level=1){
   if(!enabled||!output||!ctx)return
   if(!effects.has(kind)){
@@ -344,6 +359,7 @@ function openJack(){
  function reelSound(reduced,freeSpin,held){
   if(!enabled)return
   unlock()
+  prepareWin()
   const moving=[0,1,2].filter(i=>!held.includes(i))
   const end=reelMs(moving.at(-1))/1000
   if(freeSpin){
@@ -517,6 +533,7 @@ function openJack(){
  function choose(action){
   if(busy||!state.risk)return
   if((action==='red'||action==='black')&&!state.cardMode)return
+  if(action==='double')stopPayout()
   clearPrize()
   unlock()
   const before=state.risk
@@ -747,6 +764,7 @@ function openJack(){
  $('#more').onclick=()=>change(1)
  function spin(){
   if(busy||state.risk||picking)return
+  stopPayout()
   clearPrize()
   if(wheelReady()){rollWheel();return}
   if(boxReady()){revealBoxes();return}
@@ -767,8 +785,6 @@ function openJack(){
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
   // Read the pre-spin counter so the last free spin keeps the bonus sound.
   const freeSpin=old.free>0&&!old.respin
-  payoutSound?.stop()
-  payoutSound=null
   reelSound(reduced,freeSpin,old.respin?old.held:[])
   reels.forEach((el,i)=>{
    const ms=reduced?120:reelMs(i)
@@ -788,17 +804,14 @@ function openJack(){
     if(reduced?i===2:!held)brake(freeSpin,i)
     if(i===2){
      busy=false;root.classList.remove('jackRunning');show()
-     if(state.coinColumn>=0){clink(.12);$('#coinCount').animate?.([{transform:'scale(1.12)'},{transform:'scale(1)'}],{duration:reduced?0:380})}
-     if(state.bonus){clink(.05);clink(.22);clink(.42)}
+     if(state.coinColumn>=0){if(!state.win)clink(.12);$('#coinCount').animate?.([{transform:'scale(1.12)'},{transform:'scale(1)'}],{duration:reduced?0:380})}
+     if(state.bonus&&!state.win){clink(.05);clink(.22);clink(.42)}
      if(state.win||state.bonus)celebrate()
      if(state.potWin||jackTier(state.win/state.bet)==='JACKPOT'){
       payoutSound=effect('jackpot')
      }else if(state.win){
-      const ticks=state.win>=state.bet*10?10:4
-      for(let j=1;j<=ticks;j++){
-       const t=j*.09
-       clink(t);pulse(1620+Math.random()*230,t,.16,.13)
-      }
+      if(effects.has('win'))payoutSound=effect('win',0,.78)
+      else clink(.09)
      }
     }
    },ms)
