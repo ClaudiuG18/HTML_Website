@@ -66,3 +66,33 @@
  .jackControls{margin-top:7px}
  .jackControls button{height:45px}
 }
+
+/* The card game uses the reel window, keeping the meters in place. */
+#jack [hidden]{display:none!important}
+#jackActions,.colorChoice{display:flex;gap:8px}
+#jackActions{margin-top:11px}
+#jackActions button,.colorChoice button{flex:1;min-width:0;font-size:clamp(13px,3.55vw,16px);padding:0 5px}
+#jackActions .primary{flex:1.25}
+#doublePanel,#jackPrize{position:absolute;inset:5px;border-radius:10px;overflow:hidden}
+#doublePanel{background:radial-gradient(ellipse at center,#17604b,#051e1b 90%);display:flex;flex-direction:column;align-items:center;justify-content:space-evenly;gap:2px;padding:5px;color:#ffe8b5}
+#jackAttempts{font:bold 13px Arial;color:#fff4d6}
+#jackRisk{font:bold clamp(18px,4.7vw,27px) Georgia}
+#jackWarning{font-size:clamp(11px,2.7vw,14px);color:ivory}
+#jackCard{height:40%;min-height:0;aspect-ratio: .71;perspective:600px}
+#jackCard b{display:grid;place-items:center;width:100%;height:100%;border:3px solid ivory;border-radius:8px;box-shadow:0 4px 10px #001c16aa,inset 0 0 0 2px #e9c983;background:repeating-linear-gradient(45deg,#7a1932 0 5px,#9a2741 5px 8px);color:#ffe0a4;font:clamp(32px,9vw,66px) Georgia}
+#jackCard.flipped b,#jackHistory span{background:#fffae8;color:#161621}
+#jackCard.flipped b{animation:jackReveal .48s ease both}
+#jackCard.flipped .red,#jackHistory .red{color:#bd0e35}
+#jackHistory{display:flex;gap:5px;min-height:18px}
+#jackHistory span{width:18px;border-radius:3px;font:16px/19px Georgia}
+.colorChoice{width:min(96%,360px)}
+.colorChoice button{height:clamp(40px,6svh,48px);font-weight:bold;border-color:#ffe8ab77;color:white}
+#redJack{background:linear-gradient(#d82345,#940520)}
+#blackJack{background:linear-gradient(#383747,#101017)}
+@keyframes jackReveal{from{transform:rotateY(-90deg)}to{transform:rotateY(0)}}
+#jackPrize{pointer-events:none;display:grid;place-items:center;background:radial-gradient(ellipse,#300616ab,transparent 78%)}
+#jackPrize strong{position:relative;text-shadow:0 3px #751720,0 0 12px #511007;font:italic 900 clamp(28px,7vw,52px) Georgia;letter-spacing:1px;color:#fff3b1;background:linear-gradient(110deg,#580519ee,#9c192b,#490519ef);border:2px solid #ffd580;box-shadow:0 5px 16px #2b001780,inset 0 0 0 4px #5a1528;padding:8px 18px;border-radius:15px;animation:jackPrize .45s ease-out}
+#jackPrize b{display:block;color:white;font:700 .72em Arial}
+#jackPrize i{position:absolute;top:-30px;width:24px;height:24px;border:2px solid #bb720c;border-radius:50%;background:radial-gradient(circle at 30% 25%,#ffffc3,#f9c543 55%,#c07007);color:#a65500;font:normal 16px/20px Arial;animation:jackRain 1s linear both}
+@keyframes jackRain{from{transform:translateY(0) rotate(0)}to{transform:translateY(510px) rotate(540deg)}}
+@media(prefers-reduced-motion:reduce){#jackPrize i{display:none}}

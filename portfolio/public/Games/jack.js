@@ -3,11 +3,11 @@ const jackPrizes=[5,8,12,20,50]
 const jackBets=[1,5,10,25,50,100]
 function jackRound(state,random=Math.random){
  const {bank,bet}=state
- if(!jackBets.includes(bet)||bank<bet)throw Error('Invalid stake')
+ if(state.risk||!jackBets.includes(bet)||bank<bet)throw Error('Invalid stake')
  const reels=Array.from({length:3},()=>Math.floor(random()*jackPrizes.length))
  const awards=jackLines(reels)
  const win=bet*awards.reduce((sum,line)=>sum+line.factor,0)
- return {...state,reels,lineCount:3,bank:bank-bet+win,win,rounds:state.rounds+1,
+ return {...state,reels,risk:win,attempts:0,cardMode:false,lastChoice:null,lineCount:3,bank:bank-bet+win,win,rounds:state.rounds+1,
   wins:state.wins+Number(win>0),best:Math.max(state.best,win)}
 }
 // Each physical strip loops in its own order. All three lines cross the middle symbol.
@@ -27,7 +27,27 @@ function jackLines(reels){
   return {symbols,factor:triple?jackPrizes[symbols[1]]:pair?2:0}
  })
 }
-if(typeof module!=='undefined')module.exports={jackRound,jackPrizes,jackStrip,jackLines}
+// The balance includes the reserved prize. Display bank - risk as spendable.
+function jackChoice(state,action,random=Math.random){
+ const {risk,attempts}=state
+ if(!Number.isSafeInteger(risk)||risk<1||risk>state.bank||attempts>=4)throw Error('No open prize')
+ if(action==='collect')return {...state,risk:0,cardMode:false}
+ if(action==='half'&&risk>=2)return {...state,risk:Math.floor(risk/2)}
+ if(action==='double')return {...state,cardMode:true}
+ if(!state.cardMode||!['red','black'].includes(action))throw Error('Invalid choice')
+ const card=Math.floor(random()*4)
+ const correct=(card<2)===(action==='red')
+ const delta=correct?risk:-risk
+ const win=state.win+delta
+ return {...state,bank:state.bank+delta,win,best:Math.max(state.best,win),
+  attempts:attempts+1,risk:correct&&attempts<3?2*risk:0,
+  cardMode:correct&&attempts<3,history:[card,...(state.history||[])].slice(0,5),
+  lastChoice:correct?'won':'lost'}
+}
+function jackTier(ratio){
+ return ratio>=50?'JACKPOT':ratio>=20?'MEGA WIN':ratio>=10?'BIG WIN':ratio>=5?'NICE WIN':'WIN'
+}
+if(typeof module!=='undefined')module.exports={jackChoice,jackTier,jackRound,jackPrizes,jackStrip,jackLines}
 
 function openJack(){
  document.body.classList.add('jackMode')
@@ -57,23 +77,31 @@ function openJack(){
  const reset=L('Joc nou','Neues Spiel','New game')
  const ready=L('Alege miza și apasă Rotește','Einsatz wählen und Drehen drücken','Choose your bet and tap Spin')
  const table=jackPrizes.map((x,i)=>'<span aria-label="3 × '+labels[i]+' · ×'+x+'">'+icon(i)+'×'+x+'</span>').join('')
- const fresh=()=>({bank:1000,bet:10,reels:[0,4,3],rounds:0,wins:0,best:0,win:0})
+ const fresh=()=>({bank:1000,bet:10,reels:[0,4,3],risk:0,history:[],rounds:0,wins:0,best:0,win:0})
  let state=fresh(),busy=false
  try{
   const s=JSON.parse(localStorage.onyxJack)
   if([s.bank,s.rounds,s.wins,s.best,s.win].every(n=>Number.isSafeInteger(n)&&n>=0)&&jackBets.includes(s.bet)&&
     Array.isArray(s.reels)&&s.reels.length===3&&s.reels.every(i=>Number.isInteger(i)&&i>=0&&i<5))state=s
  }catch{}
+ if(!Number.isSafeInteger(state.risk)||state.risk<0||state.risk>state.bank||state.risk>state.win||
+    !Number.isInteger(state.attempts)||state.attempts<0||state.attempts>=4)state.risk=0
+ if(!Array.isArray(state.history))state.history=[]
  root.innerHTML=defs+'<div class="cabinet"><div class="marquee">✦ &nbsp; ONYX &nbsp; ✦</div><h1>One Hand Jack</h1>'+
   '<div class="jackPay">'+table+'</div><div class="jackFace"><div class="jackWindows">'+
   '<div class="jackReel"></div>'.repeat(3)+'</div><div class="jackPayline" aria-hidden="true"></div>'+
   '<div class="jackPaths" aria-hidden="true"><svg viewBox="0 0 300 300" preserveAspectRatio="none">'+
-  '<path class="fall" d="M12 12L288 288"/><path class="rise" d="M12 288L288 12"/></svg></div></div>'+
+  '<path class="fall" d="M12 12L288 288"/><path class="rise" d="M12 288L288 12"/></svg></div>'+
+  '<div id="jackPrize" hidden aria-hidden="true"></div>'+
+  '<div id="doublePanel" hidden><div id="jackAttempts" role="status"></div><div id="jackRisk"></div>'+
+  '<div id="jackCard"></div><div id="jackHistory"></div><div id="jackWarning"></div>'+
+  '<div class="colorChoice"><button id="redJack"></button><button id="blackJack"></button></div></div></div>'+
   '<div class="jackLine">'+L('Mijloc + ambele diagonale','Mitte + beide Diagonalen','Middle + both diagonals')+ ' · 2 '+icon(0)+' ×2'+'</div>'+
   '<div id="jackMessage" role="status"></div><div class="jackMeters"><div>'+balance+'<b id="jackBank"></b></div>'+
   '<div>'+L('Câștig','Gewinn','Payout')+'<b id="jackWin"></b></div><div>'+betText+'<b id="stake"></b></div></div>'+
   '<div class="jackControls"><button id="less" aria-label="− '+betText+'">−</button>'+
   '<button id="more" aria-label="+ '+betText+'">+</button><button id="spin" class="primary"></button></div>'+
+  '<div id="jackActions" hidden><button class="primary" id="collectJack"></button><button id="halfJack"></button><button id="doubleJack"></button></div>'+
   '<button id="jackAudio" type="button"></button><div id="jackAudioNote" role="status"></div></div>'
  const testSound=$('#jackAudio'),audioNote=$('#jackAudioNote')
  const soundButton=$('#sound'),toggleSound=soundButton.onclick
@@ -124,6 +152,89 @@ function openJack(){
  }
  const reels=[...root.querySelectorAll('.jackReel')]
  const save=()=>{try{localStorage.onyxJack=JSON.stringify(state)}catch{}}
+ const collect=L('Încasează','Nehmen','Collect')
+ const double=L('Dublează','Verdoppeln','Double up')
+ const red=L('Roșu','Rot','Red'),black=L('Negru','Schwarz','Black')
+ const icons=['♥','♦','♠','♣']
+ const panel=$('#doublePanel'),prize=$('#jackPrize')
+ const actions=$('#jackActions'),regular=$('.jackControls')
+ let celebration
+ function clearPrize(){
+  clearTimeout(celebration)
+  prize.hidden=true;prize.innerHTML=''
+ }
+ function celebrate(){
+  clearPrize()
+  const ratio=state.win/state.bet
+  const tier=jackTier(ratio)
+  const count=ratio>=50?26:ratio>=20?20:ratio>=10?14:ratio>=5?7:0
+  const coins=Array.from({length:count},(_,i)=>
+   '<i style="left:'+((i*37+4)%95)+'%;animation-delay:'+((i*71)%480)+'ms;animation-duration:'+(900+i%4*120)+'ms">★</i>').join('')
+  prize.innerHTML=coins+'<strong>'+tier+'<b>+'+fmt(state.win)+'</b></strong>'
+  prize.hidden=false
+  if(count&&typeof requestAnimationFrame==='function'&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+   const meter=prize.querySelector('b'),amount=state.win,start=performance.now()
+   const frame=now=>{
+    if(!meter.isConnected||prize.hidden)return
+    const t=Math.min(1,Math.max(0,(now-start)/(ratio>=10?1100:600)))
+    meter.textContent='+'+fmt(Math.round(amount*(1-(1-t)**3)))
+    if(t<1)requestAnimationFrame(frame)
+   }
+   requestAnimationFrame(frame)
+  }
+  celebration=setTimeout(clearPrize,ratio>=10?1900:1000)
+ }
+ function renderChoice(){
+  const showActions=!!state.risk&&!busy
+  regular.hidden=showActions
+  actions.hidden=!showActions
+  panel.hidden=!showActions||!state.cardMode
+  if(!showActions)return
+  $('#collectJack').textContent=collect+' '+fmt(state.risk)
+  $('#doubleJack').hidden=!!state.cardMode
+  $('#doubleJack').textContent=double
+  $('#halfJack').hidden=!state.cardMode
+  $('#halfJack').disabled=state.risk<2
+  $('#halfJack').textContent=collect+' ½'
+  if(!state.cardMode)return
+  $('#jackRisk').textContent=L('În joc','Im Spiel','At risk')+' '+fmt(state.risk)+' → '+fmt(2*state.risk)
+  $('#jackAttempts').textContent=L('Încercarea ','Versuch ','Attempt ')+(state.attempts+1)+'/4 · 50/50'
+  $('#jackHistory').innerHTML=(state.history||[]).map(n=>'<span class="'+(n<2?'red':'')+'">'+icons[n]+'</span>').join('')
+  $('#jackCard').classList.remove('flipped')
+  $('#jackCard').innerHTML='<b>♠</b>'
+ }
+ function choose(action){
+  if(busy||!state.risk)return
+  if((action==='red'||action==='black')&&!state.cardMode)return
+  clearPrize()
+  unlock()
+  const before=state.risk
+  state=jackChoice(state,action)
+  save()
+  if(action==='red'||action==='black'){
+   busy=true
+   const card=state.history[0],won=state.lastChoice==='won'
+   const tile=$('#jackCard')
+   tile.innerHTML='<b class="'+(card<2?'red':'')+'">'+icons[card]+'</b>'
+   tile.classList.add('flipped')
+   $('#jackAttempts').textContent=won?L('Corect!','Richtig!','Correct!'):L('Pierdut','Verloren','Lost')
+   $('#jackRisk').textContent=(won?'+':'−')+fmt(before)
+   for(const id of ['redJack','blackJack','halfJack','collectJack'])$('#'+id).disabled=true
+   slide()
+   if(won){clink(.26);clink(.38)}else pulse(280,.25,.19,.09)
+   setTimeout(()=>{
+    busy=false
+    for(const id of ['redJack','blackJack','halfJack','collectJack'])$('#'+id).disabled=false
+    show()
+   },matchMedia('(prefers-reduced-motion: reduce)').matches?600:1150)
+  }else{
+   clink(0);show()
+  }
+ }
+ for(const action of ['double','half','red','black','collect'])$('#'+action+'Jack').onclick=()=>choose(action)
+ $('#redJack').textContent='♥ '+red
+ $('#blackJack').textContent='♠ '+black
+ $('#jackWarning').textContent=L('Dacă greșești, pierzi suma în joc.','Bei falscher Farbe verlierst du den Einsatz.','A wrong guess loses the amount at risk.')
  function controls(){
   const index=jackBets.indexOf(state.bet)
   $('#stake').textContent=fmt(state.bet)
@@ -131,14 +242,15 @@ function openJack(){
   $('#more').disabled=busy||!(jackBets[index+1]<=state.bank)
   $('#spin').disabled=busy
   $('#spin').textContent=state.bank?spinText:reset
+  renderChoice()
  }
  function stopped(i){
   return '<div class="jackStrip">'+jackStrip(i,state.reels[i]).map(icon).join('')+'</div>'
  }
  function show(){
-  if(state.bank<state.bet)state.bet=jackBets.filter(n=>n<=state.bank).pop()||1
+  if(!state.risk&&state.bank<state.bet)state.bet=jackBets.filter(n=>n<=state.bank).pop()||1
   reels.forEach((el,i)=>el.innerHTML=stopped(i))
-  $('#jackBank').textContent=fmt(state.bank)
+  $('#jackBank').textContent=fmt(state.bank-state.risk)
   $('#jackWin').textContent=fmt(state.win)
   // Old saves received only the center payout. Do not retroactively award diagonals.
   const lines=jackLines(state.reels).slice(0,state.lineCount===3?3:1)
@@ -151,7 +263,9 @@ function openJack(){
    if(lines[i])spoken.push(names[i]+' '+lines[i].symbols.map(n=>labels[n]).join(', '))
   }
   const jackpot=lines.some(line=>line.factor===50)
-  const outcome=!state.rounds?ready:!state.bank?L('Ai rămas fără fise','Keine Chips mehr','Out of chips'):
+  const outcome=state.lastChoice==='lost'?L('Dublare pierdută','Verdopplung verloren','Double lost')+' · '+fmt(state.win):
+   state.lastChoice==='won'?(state.risk?L('Dublat','Verdoppelt','Doubled'):L('Încasat','Gesammelt','Collected'))+' · '+fmt(state.win):
+   !state.rounds?ready:!state.bank?L('Ai rămas fără fise','Keine Chips mehr','Out of chips'):
    state.win?((jackpot?'JACKPOT · ':'')+hits.join(' + ')+' · +'+fmt(state.win)):L('Fără câștig','Kein Gewinn','No win')
   $('#jackMessage').textContent=outcome
   $('#jackMessage').setAttribute('aria-label',(state.rounds?spoken.join('. ')+'. ':'')+outcome)
@@ -159,14 +273,15 @@ function openJack(){
   controls()
  }
  function change(delta){
-  if(busy)return
+  if(busy||state.risk)return
   const next=jackBets[jackBets.indexOf(state.bet)+delta]
   if(next&&next<=state.bank){state.bet=next;controls();save();unlock();clink(0)}
  }
  $('#less').onclick=()=>change(-1)
  $('#more').onclick=()=>change(1)
  function spin(){
-  if(busy)return
+  if(busy||state.risk)return
+  clearPrize()
   if(!state.bank){state=fresh();save();show();return}
   busy=true
   const old=state
@@ -195,7 +310,14 @@ function openJack(){
     if(!reduced||i===2)brake()
     if(i===2){
      busy=false;root.classList.remove('jackRunning');show()
-     if(state.win){for(const t of [.09,.17,.27,.39]){clink(t);pulse(1620+Math.random()*230,t,.16,.13)}}
+     if(state.win){
+      celebrate()
+      const ticks=state.win>=state.bet*10?10:4
+      for(let j=1;j<=ticks;j++){
+       const t=j*.09
+       clink(t);pulse(1620+Math.random()*230,t,.16,.13)
+      }
+     }
     }
    },ms)
   })
@@ -207,7 +329,10 @@ function openJack(){
   'Start with 1,000 virtual chips. Set your bet with − and +, then tap Spin. One stake covers the middle row and both diagonals. Wins on different lines add up. Each reel independently picks one of five equally likely symbols.')+'</p><p>'+L(
   'Trei simboluri identice plătesc miza înmulțită cu valoarea afișată. Exact două cireșe pe aceeași linie plătesc dublu. Plata include miza. La zero fise poți începe un joc nou gratuit.',
   'Drei gleiche Symbole zahlen den Einsatz mal dem angezeigten Faktor. Genau zwei Kirschen auf derselben Linie zahlen doppelt. Der Einsatz ist enthalten. Bei null Chips kannst du kostenlos neu starten.',
-  'Three matching symbols pay the displayed multiple of your bet. Exactly two cherries on the same line pay double. Payouts include the stake. At zero chips you can start a new game for free.')+'</p>')
+  'Three matching symbols pay the displayed multiple of your bet. Exactly two cherries on the same line pay double. Payouts include the stake. At zero chips you can start a new game for free.')+'</p><p>'+L(
+  'După un câștig poți încasa premiul sau alege Roșu ori Negru. Ai 50% șanse la fiecare încercare. Dacă ghicești, suma în joc se dublează. Altfel o pierzi. Poți încasa jumătate, rotunjită în sus, înainte de a alege. După patru alegeri corecte încasezi automat.',
+  'Nach einem Gewinn kannst du ihn nehmen oder Rot bzw. Schwarz wählen. Jede Farbe hat bei jedem Versuch 50 % Chance. Richtig verdoppelt den Einsatz, falsch verliert ihn. Du kannst vorher die Hälfte aufgerundet sichern. Nach vier Treffern wird automatisch ausgezahlt.',
+  'Collect your prize or pick red or black. Each guess has an independent 50% chance. A correct guess doubles the amount at risk. A wrong guess loses it. You can bank half, rounded up, before a guess. Four correct guesses automatically collect the prize.')+'</p>')
  $('#stats').onclick=()=>info(L('Statistici','Statistik','Statistics'),[
   [L('Rotiri','Drehungen','Spins'),state.rounds],[L('Câștiguri','Gewinne','Wins'),state.wins],
   [L('Record','Höchstgewinn','Best payout'),state.best],[L('Rezultat net','Netto','Net result'),state.bank-1000]
