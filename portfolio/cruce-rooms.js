@@ -150,7 +150,7 @@ function createService(file,clock=Date.now){
    game.pick(n);update()
   }else if(!room.pause&&room.game&&op==='sync'){
    const q=room.game,age=now-room.changed
-   if(q.phase==='take'&&age>=4850){game.pick();update()}
+   if(q.phase==='take'&&age>=2850){game.pick();update()}
    else if(['bid','choose','play'].includes(q.phase)&&!isActive(seats[q.turn],now)&&age>=850){
     game.pick(game.robot());update()
    }

@@ -37,7 +37,7 @@ function step(n){
  pick(n);draw()
 }
 const ended=()=>['pass','end','over'].includes(q.phase)
-const HOLD_MS=4000
+const HOLD_MS=2000
 const teamLabel=()=>L('Cărțile noastre','Unsere Stiche','Our tricks')
 function teamHistory(){
  const tricks=q.tricks||[]

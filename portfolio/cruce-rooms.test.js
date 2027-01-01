@@ -38,7 +38,7 @@ for(const count of [2,3,4])test(count+' players finish a match with '+(4-count)+
    send(0,'play',{n:0,rev:host.rev})
   }else if(q.phase==='take'){
    takes++
-   tick(4000-q.elapsed)
+   tick(2000-q.elapsed)
    assert.equal(send(0).game.phase,'take')
    tick(851)
   }else{
@@ -143,7 +143,7 @@ test('holding a completed trick preserves time left and does not award points tw
  assert.equal(v.game.phase,'take')
  tick(1700);send(3,'pause');tick(250000)
  assert.equal(send(0).game.elapsed,1700)
- send(3,'resume');tick(3149)
+ send(3,'resume');tick(1149)
  assert.equal(send(0).game.phase,'take')
  tick(1)
  const next=send(0)
