@@ -37,7 +37,7 @@ const onlineCards=(()=>{
   const ticket=wallet.ticket('soloPoker')
   if(!ticket||!p.done)return
   wallet.release('soloPoker',ticket.token,p.seats[0].stack)
-  try{localStorage.removeItem('onyxPoker')}catch{}
+  try{gameStorage.removeItem('onyxPoker')}catch{}
   location.reload()
  }
  function render(v,name,portrait){

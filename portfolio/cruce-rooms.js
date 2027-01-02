@@ -35,8 +35,15 @@ function snapshot(room,me,now){
 }
 function createService(file,clock=Date.now){
  const db=new DatabaseSync(file)
- db.exec('PRAGMA busy_timeout=2000; PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS rooms(code TEXT PRIMARY KEY, expires INTEGER NOT NULL, data TEXT NOT NULL);')
+ db.exec('PRAGMA secure_delete=ON; PRAGMA busy_timeout=2000; PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS rooms(code TEXT PRIMARY KEY, expires INTEGER NOT NULL, data TEXT NOT NULL);')
  db.exec('PRAGMA foreign_keys=ON; CREATE TABLE IF NOT EXISTS photos(id TEXT PRIMARY KEY, code TEXT NOT NULL REFERENCES rooms(code) ON DELETE CASCADE, data TEXT NOT NULL)')
+ const purge=db.prepare('DELETE FROM rooms WHERE expires<=?')
+ const cleanup=()=>purge.run(clock()).changes
+ cleanup()
+ const interval=setInterval(()=>{
+  try{cleanup()}catch(e){console.error('Room cleanup failed',e.code)}
+ },60000)
+ interval.unref()
  const read=db.prepare('SELECT data FROM rooms WHERE code=? AND expires>?')
  const save=db.prepare('INSERT INTO rooms VALUES(?,?,?) ON CONFLICT(code) DO UPDATE SET data=excluded.data,expires=excluded.expires')
  function transact(body){
@@ -47,7 +54,7 @@ function createService(file,clock=Date.now){
   let refund,code=body.code,room,me,dirty=false,issued
   requireRoom(['create','join','sync','start','switch','play','leave','pause','resume','avatar','chat'].includes(op),'invalid')
   if(op==='create'){
-   db.prepare('DELETE FROM rooms WHERE expires<=?').run(now)
+   purge.run(now)
    requireRoom(db.prepare('SELECT count(*) AS n FROM rooms').get().n<MAX_ROOMS,'busy')
    do{code=Array.from({length:8},()=>alphabet[randomInt(alphabet.length)]).join('')}while(read.get(code,now))
    room={code,kind,host:0,rev:0,seats:[null,null,null,null],changed:now}
@@ -192,6 +199,6 @@ function createService(file,clock=Date.now){
   try{const response=transact(body);db.exec('COMMIT');return response}
   catch(e){db.exec('ROLLBACK');throw e}
  }
- return {request,close:()=>db.close()}
+ return {request,cleanup,close:()=>{clearInterval(interval);db.close()}}
 }
 module.exports={createService}

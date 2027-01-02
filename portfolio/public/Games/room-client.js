@@ -57,7 +57,6 @@ const rooms=(()=>{
   }
   $('#removePhoto').onclick=()=>{current=null;status.textContent='';preview()}
   $('#applyPhoto').onclick=()=>{
-   wallet.update({avatar:current})
    if(session)send('avatar',{avatar:current})
    else{
     draft=current
@@ -106,15 +105,17 @@ const rooms=(()=>{
  }
  function roomURL(code){
   const u=new URL(location.href)
-  u.searchParams.delete('lang');u.searchParams.delete('from')
-  if(code)u.searchParams.set('room',code);else u.searchParams.delete('room')
+  // A URL fragment is not included in HTTP access logs or Referer.
+  u.searchParams.delete('room')
+  u.hash=code?'room='+encodeURIComponent(code):''
   return u
  }
  function solo(){
   if(ticker)clearInterval(ticker)
   clearTimeout(timer);controller?.abort()
   storage(key,'')
-  location.replace(roomURL(''))
+  history.replaceState(null,'',roomURL(''))
+  location.reload()
  }
  function notice(message){
   const el=$('#roomNote')
@@ -200,21 +201,33 @@ const rooms=(()=>{
  function setup(code=''){
   resetChat()
   if(ticker)clearInterval(ticker)
-  draft=wallet.profile().avatar||null
+  draft=null
   pauseSolo()
   document.body.classList.add('inLobby')
   lobby().hidden=false
   bar().hidden=true
   lobby().innerHTML='<div class="roomPanel"><small>'+modeName+'</small><h2>Multiplayer</h2><p>'+
    L('Invită până la 3 prieteni. Locurile libere sunt completate de NPC la start.','Lade bis zu 3 Freunde ein. Freie Plätze übernehmen beim Start Bots.','Invite up to 3 friends. Bots fill empty seats at the start.')+
-   '</p>'+(cards?'<p>'+onlineCards.rules()+'</p>':'')+btn('editPhoto','<span id="draftPhoto"></span>'+photoLabel)+'<label>'+L('Numele tău','Dein Name','Your name')+'<input id="nick" autocomplete="nickname" maxlength="14"></label><label>'+
+   '</p><p>'+L('Folosește un pseudonim. Ceilalți văd numele, poza opțională și mesajele. Nu trimite date private.','Wähle einen Spitznamen. Name, optionales Bild und Nachrichten sind im Raum sichtbar. Keine privaten Daten senden.','Use a nickname. Other players see your name, optional photo and messages. Keep personal details private.')+
+   ' <a href="/Games/Privacy?lang='+locale+'" target="_blank" rel="noopener">'+L('Detalii','Details','Details')+'</a></p>'+(cards?'<p>'+onlineCards.rules()+'</p>':'')+btn('editPhoto','<span id="draftPhoto"></span>'+photoLabel)+'<label>'+L('Numele tău','Dein Name','Your name')+'<input id="nick" autocomplete="nickname" maxlength="14"></label><label>'+
    L('Codul camerei','Raumcode','Room code')+'<input id="roomCode" maxlength="8" autocapitalize="characters" placeholder="XXXXXXXX"></label>'+
    btn('joinRoom',L('Intră în cameră','Raum beitreten','Join room'),code?'primary':'')+
    btn('createRoom',L('Creează cameră','Raum erstellen','Create room'),code?'':'primary')+
    '<p role="status" id="roomNote"></p>'+btn('backSolo',L('Joc solo','Einzelspieler','Solo game'))+'</div>'
   $('#editPhoto').onclick=editPhoto
-  if(draft){const img=new Image();img.className='portrait';img.src=draft;$('#draftPhoto').append(img)}
-  $('#nick').value=wallet.profile().name||storage('cruceName')||''
+  const savedPhoto=wallet.profile().avatar
+  if(savedPhoto){
+   const use=document.createElement('button')
+   use.textContent=L('Folosește poza din profil','Profilbild verwenden','Use profile photo')
+   use.onclick=()=>{
+    draft=savedPhoto
+    const img=new Image();img.className='portrait';img.src=draft
+    $('#draftPhoto').replaceChildren(img)
+    use.remove()
+   }
+   $('#editPhoto').after(use)
+  }
+  $('#nick').value=wallet.profile().name||''
   $('#roomCode').value=code
   $('#backSolo').onclick=solo
   for(const op of ['join','create'])$('#'+op+'Room').onclick=()=>{
@@ -224,7 +237,7 @@ const rooms=(()=>{
    if(op==='join'&&!/^[A-Z2-9]{8}$/.test(code))return notice(errors.missing)
    if(cards&&wallet.balance()<cost)return notice(L('Ai nevoie de 200 de fise. Verifică portofelul în Jocuri.','Du brauchst 200 Chips. Prüfe dein Guthaben unter Spiele.','You need 200 chips. Check your wallet in Games.'))
    if(cards&&wallet.ticket(route))return location.reload()
-   storage('cruceName',name);send(op,{name,code,avatar:draft})
+   send(op,{name,code,avatar:draft})
   }
  }
  const team=(v,i)=>[i,(i+2)%4].map(k=>'<div class="roomSeat">'+portrait(v,k)+'<strong>'+seatName(v,k)+'</strong><span>'+
@@ -273,7 +286,7 @@ const rooms=(()=>{
     }
    }
    $('#copyCode').onclick=()=>copy(v.code,L('Cod copiat','Code kopiert','Code copied'))
-   $('#shareRoom').onclick=()=>copy(roomURL(v.code).href,L('Link copiat','Link kopiert','Link copied'))
+   $('#shareRoom').onclick=()=>{const invite=roomURL(v.code);invite.searchParams.delete('lang');invite.searchParams.delete('from');return copy(invite.href,L('Link copiat','Link kopiert','Link copied'))}
    if(host){
     $('#beginRoom').disabled=count<2
     $('#beginRoom').onclick=()=>{unlock();send('start')}
@@ -306,7 +319,7 @@ const rooms=(()=>{
    }
    if(result.left){if(cards)wallet.release(route,session.token,result.refund);session=null;solo();return}
    if(result.token){
-    wallet.update({name:data.name,avatar:data.avatar||null})
+    wallet.update({name:data.name})
     const seat={code:result.code,token:result.token}
     if(cards){
      try{wallet.reserve(route,seat,cost)}
@@ -336,7 +349,8 @@ const rooms=(()=>{
   }
  }
  function mount(){
-  const code=(new URL(location.href).searchParams.get('room')||'').toUpperCase()
+  const u=new URL(location.href)
+  const code=(new URLSearchParams(u.hash.slice(1)).get('room')||u.searchParams.get('room')||'').toUpperCase()
   try{session=JSON.parse(storage(key)||'null')}catch{}
   if(cards){
    const t=wallet.ticket(route)

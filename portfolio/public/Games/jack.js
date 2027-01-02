@@ -359,7 +359,7 @@ function openJack(){
  const fresh=()=>({coins:0,opened:0,sticky:0,pots:jackSeeds.slice(),progress:0,bank:1000,bet:10,reels:[0,4,3],grid:jackGrid([0,4,3]),held:[],free:0,bonus:0,freePlayed:0,risk:0,history:[],rounds:0,wins:0,best:0,win:0})
  let state=fresh(),busy=false
  try{
-  const s=JSON.parse(localStorage.onyxJack)
+  const s=JSON.parse(gameStorage.onyxJack)
   if([s.bank,s.rounds,s.wins,s.best,s.win].every(n=>Number.isSafeInteger(n)&&n>=0)&&jackBets.includes(s.bet)&&
     Array.isArray(s.reels)&&s.reels.length===3&&s.reels.every(i=>Number.isInteger(i)&&i>=0&&i<5))state=s
  }catch{}
@@ -488,7 +488,7 @@ function openJack(){
  }
  const prefs={theme:0,volume:30,music:false,haptics:false}
  try{
-  const p=JSON.parse(localStorage.onyxJackPrefs)
+  const p=JSON.parse(gameStorage.onyxJackPrefs)
   if(Number.isInteger(p.theme)&&themes[p.theme])prefs.theme=p.theme
   if(Number.isInteger(p.volume)&&p.volume>=0&&p.volume<=100)prefs.volume=p.volume
   prefs.music=p.music===true
@@ -498,7 +498,7 @@ function openJack(){
  function tap(pattern){
   if(canTap&&prefs.haptics&&!document.hidden)try{navigator.vibrate(pattern)}catch{}
  }
- const remember=()=>{try{localStorage.onyxJackPrefs=JSON.stringify(prefs)}catch{}}
+ const remember=()=>{try{gameStorage.onyxJackPrefs=JSON.stringify(prefs)}catch{}}
  function applyTheme(){
   labels=namesByTheme[prefs.theme]
   faces=artwork[prefs.theme]
@@ -520,7 +520,7 @@ function openJack(){
    if(!trophies.has(id)){trophies.add(id);pending.push(id)}
   }
   state.trophies=[...trophies]
-  try{localStorage.onyxJack=JSON.stringify(state)}catch{}
+  try{gameStorage.onyxJack=JSON.stringify(state)}catch{}
  }
  if(jackAwards(state).some(id=>!trophies.has(id))){save();pending=[]}
  const title=L('Setări și trofee','Einstellungen & Pokale','Settings & trophies')

@@ -1,8 +1,10 @@
 // Device-local play chips. The server owns every online hand and table stack.
 const wallet=(()=>{
  const key='onyxChips',profileKey='onyxPlayer'
- function read(k){try{return JSON.parse(localStorage[k])}catch{return null}}
- function write(k,x){localStorage[k]=JSON.stringify(x)}
+ // Only the active multiplayer seat and its play balance need to survive a reload.
+ function store(k){return k===key&&!onyxPrivacy.saving?sessionStorage:gameStorage}
+ function read(k){try{return JSON.parse(store(k)[k])}catch{return null}}
+ function write(k,x){store(k)[k]=JSON.stringify(x)}
  const oldJack=read('onyxJack'),oldBJ=read('onyx1')
  const initial=Math.max(0,oldJack?oldJack.bank-(oldJack.risk||0):0,oldBJ?.bank||0)
  let cache=read(key)||{cash:oldJack||oldBJ?initial:1000}
@@ -68,6 +70,7 @@ const wallet=(()=>{
    '<p role="status"></p><button class="primary">'+L('Salvează','Speichern','Save')+'</button>'+
    '<button type="button" id="closeProfile">'+L('Închide','Schließen','Close')+'</button></form>'
   const el=q=>modal.querySelector(q),name=el('#playerName'),img=el('img'),status=el('[role=status]')
+  if(!onyxPrivacy.saving)el('p').textContent=L('Profil temporar. Pentru a-l păstra, activează salvarea din Date și setări.','Temporäres Profil. Zum Behalten die Speicherung unter Daten und Einstellungen erlauben.','Temporary profile. Enable saving in Data and settings to keep it.')
   name.value=p.name||''
   function preview(){img.hidden=!photo;if(photo)img.src=photo;el('#removeAvatar').hidden=!photo}
   preview()

@@ -1,0 +1,17 @@
+#onyxLegal{display:flex;justify-content:center;align-items:center;gap:8px 18px;flex-wrap:wrap;text-align:center;padding:18px 10px max(18px,env(safe-area-inset-bottom));background:#021e1c;color:#f5dba4;font:14px/1.5 Arial}
+#onyxLegal small{width:100%;letter-spacing:normal;color:#e1e9e5;font:13px/1.45 Arial}
+#onyxLegal a,#onyxLegal button,.onyxConsent a{color:#f5dba4;text-decoration:underline;text-underline-offset:3px}
+#onyxLegal button{background:none;border:0;padding:0;cursor:pointer;height:auto;font:inherit}
+.onyxConsent{width:min(92vw,460px);max-height:90dvh;overflow:auto;background:#082f29;color:#f5f4e3;border:1px solid #d5ad6a;border-radius:22px;padding:22px;font:16px/1.45 Arial}
+.onyxConsent::backdrop{background:#010f10f5}
+.onyxConsent h2{color:#ffdc94;font:bold 29px Georgia;margin:0}
+.onyxConsent button{width:100%;display:block;height:auto;min-height:44px;padding:10px 12px;border-radius:12px;border:1px solid #d0ad6b;background:#154c40;color:#fff4d5;font:bold 15px Arial;margin:8px 0;cursor:pointer}
+.onyxConsent input{accent-color:#ffc575;width:22px;height:22px;vertical-align:middle}
+.onyxConsent #eraseOnyx{background:transparent;color:#ffc8b4;border-color:#ffc8b455}
+.onyxConsent [role=status]{color:#ffbf91}
+.onyxConsent label{display:block;padding:9px 0;border-block:1px solid #efd19740}
+.gamesNotice{background:#03231f;color:#f8f6e8;font:17px/1.65 system-ui;margin:0}
+.gamesNotice main{max-width:740px;margin:auto;padding:36px 6vw 64px;overflow-wrap:anywhere}
+.gamesNotice a,.roomPanel a{color:#ffdc94}
+.gamesNotice h1,.gamesNotice h2{color:#ffdc94;font-family:Georgia;line-height:1.2}
+.gamesNotice h2{margin-top:1.6em}

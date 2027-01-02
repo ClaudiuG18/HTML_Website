@@ -155,7 +155,19 @@ test("CMS and public pages", async (t) => {
       403,
     );
     await call("/api/login", { username: "admin", password: "incorrect" }, 401);
+    for (const route of ["Blackjack","Poker","Jack","jack.js","poker.js","jack-win.mp3"]) {
+      await call("/Games/"+route,null,403,"GET",false);
+    }
+    await call("/Games/play.html",null,404,"GET",false);
+    const crucePage=await call("/Games/Cruce",null,200,"GET",false);
+    assert.match(crucePage,/cruce-start\.js/);
+    assert.doesNotMatch(crucePage,/src="(?:poker|jack|table)\.js"/);
+    for(const kind of ["bj","holdem"])
+      await call("/Games/Cruce/room",{kind,op:"create",name:"Test"},403,"POST",false);
+    assert.match(await call("/Games/Privacy?lang=de"),/Datenschutz und Spielregeln/);
     await call("/api/login", { username: "admin", password: pass });
+    for(const route of ["Blackjack","Poker","Jack"])
+      assert.match(await call("/Games/"+route),/data-owner="yes"/);
     assert.equal((await call("/api/state")).projects.length, 5);
   });
   const upload = async (data, status = 200) => {

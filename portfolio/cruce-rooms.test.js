@@ -315,7 +315,7 @@ test('browser wallet migrates once, carries chips across games, reserves and rel
  const vm=require('node:vm')
  const src=require('node:fs').readFileSync(require.resolve('./public/Games/wallet.js'),'utf8')
  const localStorage={onyxJack:JSON.stringify({bank:1570,risk:70}),onyx1:JSON.stringify({bank:925})}
- const open=()=>vm.runInNewContext(src+'\nwallet',{localStorage,document:{querySelector(){return null}},L:r=>r})
+ const open=()=>vm.runInNewContext(src+'\nwallet',{gameStorage:localStorage,onyxPrivacy:{saving:true},document:{querySelector(){return null}},L:r=>r})
  const first=open()
  assert.equal(first.balance(),1500)
  first.update({name:'Claudiu',avatar:null})
@@ -346,4 +346,72 @@ test('Blackjack dealer, double down and natural use the correct payouts',()=>{
  assert.equal(engine('bj',q).pick('double'),true)
  assert.ok(q.done)
  assert.deepEqual(q.seats.map(s=>s.stack),[220,215,200,190])
+})
+
+test('expired rooms, chat and thumbnails are purged without a new room request',t=>{
+ const {DatabaseSync}=require('node:sqlite')
+ const fs=require('node:fs'),path=require('node:path')
+ const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'onyx-expiry-'))
+ let now=1000
+ const file=path.join(dir,'rooms.db'),service=createService(file,()=>now)
+ const db=new DatabaseSync(file,{readOnly:true})
+ t.after(()=>{db.close();service.close();fs.rmSync(dir,{recursive:true,force:true})})
+ const {code,token}=service.request({op:'create',name:'Player',avatar:'data:image/jpeg;base64,/9j/AAAA'})
+ service.request({op:'chat',code,token,text:'private'})
+ const count=name=>db.prepare('SELECT count(*) n FROM '+name).get().n
+ assert.equal(count('photos'),1)
+ assert.equal(service.cleanup(),0)
+ now+=7200000
+ assert.equal(service.cleanup(),1)
+ assert.equal(count('photos'),0)
+ assert.equal(count('rooms'),0)
+})
+
+test('temporary mode does not read or overwrite optional local saves',()=>{
+ const vm=require('node:vm'),fs=require('node:fs')
+ const accesses=[],storage=new Proxy({onyxPlayer:'{"name":"Private"}'},{
+  get(o,k){accesses.push(k);return o[k]}
+ })
+ const context=vm.createContext({localStorage:storage,sessionStorage:{getItem:()=>null},L:r=>r,document:{querySelector:()=>null}})
+ for(const f of ['privacy','wallet'])vm.runInContext(fs.readFileSync(require.resolve('./public/Games/'+f+'.js'),'utf8'),context)
+ assert.equal(vm.runInContext('wallet.profile().name',context),undefined)
+ vm.runInContext("wallet.update({name:'Temporary'})",context)
+ assert.deepEqual(accesses,['onyxSaveV1'])
+ assert.equal(storage.onyxPlayer,'{"name":"Private"}')
+})
+
+test('adult confirmation and optional storage are independent; deletion stays scoped to ONYX',()=>{
+ const vm=require('node:vm'),fs=require('node:fs')
+ const src=fs.readFileSync(require.resolve('./public/Games/privacy.js'),'utf8')
+ for(const save of [false,true]){
+  const els={},querySelector=id=>els[id]??={querySelector,showModal(){},close(){},remove(){}}
+  const storage=()=>({getItem(k){return this[k]},setItem(k,v){this[k]=v},removeItem(k){delete this[k]}})
+  const localStorage=storage(),sessionStorage=storage()
+  localStorage.onyxPlayer='previous'
+  localStorage.other='keep'
+  let starts=0,reloads=0
+  const context={document:{querySelector,createElement:querySelector,documentElement:{dataset:{}},body:{append(){}}},window:{addEventListener(){}},location:{reload(){reloads++},replace(){}},localStorage,sessionStorage,confirm:()=>true,L:r=>r,locale:'ro',start:()=>starts++}
+  vm.runInNewContext(src+'\nonyxPrivacy.mount(start)',context)
+  const button=els[save?'#persist':'#temporary']
+  button.onclick()
+  assert.equal(starts+reloads,0)
+  els['#adultCheck'].checked=true
+  button.onclick()
+  assert.equal(starts+reloads,1)
+  assert.equal(sessionStorage.onyxAdult,'yes')
+  assert.equal(localStorage.onyxSaveV1,save?'yes':undefined)
+  els['#eraseOnyx'].onclick()
+  assert.equal(localStorage.other,'keep')
+  assert.equal(localStorage.onyxPlayer,undefined)
+  assert.equal(sessionStorage.onyxAdult,undefined)
+ }
+})
+test('privacy notice renders all supported languages and escapes CMS contact fields',()=>{
+ const notice=require('./games-notice')
+ for(const lang of ['ro','de','en']){
+  const html=notice({name:'<test>',email:'contact@example.org'},lang)
+  assert.match(html,new RegExp('lang="'+lang+'"'))
+  assert.ok(html.includes('contact@example.org')&&!html.includes('<test>'))
+  assert.ok(html.includes('BayLDA')&&html.includes('TDDDG'))
+ }
 })

@@ -2,7 +2,7 @@ const cruce=(()=>{
 const colors=[L("Verde","Laub","Leaves"),L("Ghindă","Eichel","Acorns"),L("Roșu","Herz","Hearts"),L("Dubă","Schellen","Bells")],points=[0,2,3,4,10,11],faces=['IX','2','3','4','X','A']
 const color=c=>Math.floor(c/6),pts=c=>points[c%6],sum=cards=>cards.reduce((n,c)=>n+pts(c),0)
 let q,clock
-try{q=JSON.parse(localStorage.onyxCruce)}catch{}
+try{q=JSON.parse(gameStorage.onyxCruce)}catch{}
 let online=false,isHost=false,paused=false,portraits=[]
 const rules=()=>cruceRules(q)
 function deal(reset){const game=rules();game.deal(reset);q=game.state}
@@ -99,7 +99,7 @@ function declaration(){
 }
 function draw(){
  clearTimeout(clock)
- if(!online)try{localStorage.onyxCruce=JSON.stringify(q)}catch{}
+ if(!online)try{gameStorage.onyxCruce=JSON.stringify(q)}catch{}
  const mine=!paused&&q.turn===0,done=ended(),active=mine&&q.phase==='play',valid=active?legal():[]
  const bids=[L("Pas","Passen","Pass"),'1','2','3']
  let message='',buttons=''

@@ -1,6 +1,6 @@
 const blackjackHelp=$('#help').onclick,blackjackStats=$('#stats').onclick
 let timer,mode='holdem'
-try{p=JSON.parse(localStorage.onyxPoker);mode=route}catch{}
+try{p=JSON.parse(gameStorage.onyxPoker);mode=route}catch{}
 mode=route
 function face(c,hidden=false,animate=false){
  const r=['A',2,3,4,5,6,7,8,9,10,'J','Q','K'][rank(c)],s=suits[Math.floor(c/13)]
@@ -44,7 +44,7 @@ function nextStreet(){
 }
 function drawTable(event){
  clearTimeout(timer)
- try{localStorage.onyxPoker=JSON.stringify(p)}catch{}
+ try{gameStorage.onyxPoker=JSON.stringify(p)}catch{}
  const hero=p.seats[0],deal=event==='deal'
  if(wallet.ticket('soloPoker'))wallet.track('soloPoker',wallet.ticket('soloPoker').token,hero.stack)
  $('#stats').onclick=()=>info('Texas Hold’em','<p>'+L('Mâini încheiate','Gespielte Hände','Completed hands')+' · '+(p.number-Number(!p.done))+'</p><p>'+L('Mâini pe profit','Hände mit Gewinn','Profitable hands')+' · '+p.won+'</p><p>'+L('Fise','Chips','Chips')+' · '+fmt(hero.stack)+'</p>')
@@ -78,7 +78,7 @@ function selectGame(){
  const poker=mode==='holdem'
  document.body.classList.toggle('poker',poker)
  $('#games').value=mode
- try{localStorage.onyxGame=mode}catch{}
+ try{gameStorage.onyxGame=mode}catch{}
  if(mode==='jack'){openJack();return}
  if(mode==='cruce'){document.title='Onyx • Cruce';cruce.open();return}
  document.title=poker?'Onyx • Texas Hold’em':'Onyx • Blackjack'
@@ -96,4 +96,4 @@ function selectGame(){
  rooms.mount()
 }
 $('#games').onchange=e=>location.assign(gameURL(e.target.value))
-selectGame()
+onyxPrivacy.mount(selectGame)

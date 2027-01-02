@@ -5,7 +5,7 @@ function score(cards){
  return sum+(aces&&sum<=11?10:0)
 }
 let g
-try{g=JSON.parse(localStorage.onyx1)}catch{}
+try{g=JSON.parse(gameStorage.onyx1)}catch{}
 let priorBJ
 function openBlackjack(){
  priorBJ=Math.floor(wallet.balance())
@@ -74,7 +74,7 @@ function render(){
  wallet.adjust(g.bank-priorBJ)
  priorBJ=g.bank=Math.floor(wallet.balance())
  showPile()
- try{localStorage.onyx1=JSON.stringify(g)}catch{}
+ try{gameStorage.onyx1=JSON.stringify(g)}catch{}
  const playing=g.phase==='play',end=g.phase==='end',edit=g.phase==='edit'
  hand('#dealer',g.d,playing);hand('#player',g.p,false)
  $('#ds').textContent=score(playing?g.d.slice(0,1):g.d);$('#ps').textContent=score(g.p)
@@ -102,7 +102,7 @@ $('#help').onclick=()=>info(L("Cum joci","Spielregeln","How to play"),L("<p>Apro
 $('#stats').onclick=()=>info(L("Statistici","Statistik","Statistics"),L("<p>Runde câștigate · ","<p>Gewonnene Runden · ","<p>Rounds won · ")+g.w+L("</p><p>Runde pierdute · ","</p><p>Verlorene Runden · ","</p><p>Rounds lost · ")+g.l+L("</p><p>Egalități · ","</p><p>Unentschieden · ","</p><p>Ties · ")+g.t+L("</p><p>Rezultat net · ","</p><p>Nettogewinn · ","</p><p>Net result · ")+fmt(g.bank+(['play','dealer'].includes(g.phase)?g.bet:0)-1000)+L(" fise</p>"," Chips</p>"," chips</p>"))
 // EFFECTS
 let ctx,output,noise,enabled=true
-try{enabled=localStorage.onyxSound!=='off'}catch{}
+try{enabled=gameStorage.onyxSound!=='off'}catch{}
 function unlock(){
  if(!enabled)return
  try{
@@ -126,7 +126,7 @@ showSound()
 $('#sound').onclick=()=>{
  enabled=!enabled;unlock();showSound()
  if(output)output.gain.value=enabled?1:0
- try{localStorage.onyxSound=enabled?'on':'off'}catch{}
+ try{gameStorage.onyxSound=enabled?'on':'off'}catch{}
  if(enabled)clink(0)
 }
 // Short filtered noise bursts for paper and resonant impacts for ceramic chips.

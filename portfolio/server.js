@@ -57,43 +57,6 @@ app.get("/sitemap.xml", (_, res) => {
   ).map((row) => JSON.parse(row.live));
   res.type("application/xml").send(seo.sitemap(get("settings"), projects));
 });
-const rooms = require("./cruce-rooms").createService(path.join(root, "cruce.db"));
-const roomLimit = rateLimit({ windowMs: 60000, limit: 900 });
-const joinLimit = rateLimit({ windowMs: 60000, limit: 40 });
-app.post("/Games/Cruce/room", roomLimit, express.json({ limit: "36kb" }),
-  (req, res, next) => ["create", "join", "avatar"].includes(req.body?.op) ? joinLimit(req,res,next) : next(),
-  async (req, res, next) => {
-    res.set("Cache-Control", "no-store");
-    if (!req.is("application/json") || req.get("Sec-Fetch-Site") === "cross-site")
-      return res.status(403).json({error:"invalid"});
-    if (req.body?.avatar != null) {
-      try { req.body.avatar = await require("./cruce-avatar")(req.body.avatar); }
-      catch { return res.status(400).json({error:"avatar"}); }
-    }
-    try { res.json(rooms.request(req.body)); }
-    catch (e) {
-      if (e.codeName) return res.status(400).json({error:e.codeName});
-      next(e);
-    }
-  });
-app.use(express.json({ limit: "2mb" }));
-app.get(["/Games", "/Games/Blackjack", "/Games/Poker", "/Games/Cruce", "/Games/Jack"], (req, res) => {
-  const page = /^\/Games\/?$/i.test(req.path) ? "index.html" : "play.html";
-  res.sendFile(path.join(__dirname, "public", "Games", page));
-});
-app.use(express.static(path.join(__dirname, "public"), { index: false }));
-app.use(
-  "/admin",
-  (req, res, next) => {
-    res.set("Cache-Control", "no-store");
-    next();
-  },
-  express.static(path.join(__dirname, "admin")),
-);
-for (const file of ["quill.js", "quill.snow.css"])
-  app.get("/vendor/" + file, (_, res) =>
-    res.sendFile(path.join(__dirname, "node_modules/quill/dist", file)),
-  );
 class Sessions extends session.Store {
   get(id, cb) {
     try {
@@ -132,8 +95,7 @@ class Sessions extends session.Store {
     }
   }
 }
-app.use(
-  session({
+const webSession = session({
     name: prod ? "__Host-cg" : "cg.local",
     secret: get("secret"),
     store: new Sessions(),
@@ -145,8 +107,85 @@ app.use(
       sameSite: "strict",
       maxAge: 8 * 3600000,
     },
-  }),
+  });
+
+// Game HTML always goes through this router. Private pages, scripts and audio
+// are denied by default, including direct requests for their static files.
+const gameDir = path.join(__dirname, "public", "Games");
+const gameTemplates = Object.fromEntries(["index", "play"].map(id =>
+  [id, fs.readFileSync(path.join(gameDir, id+".html"), "utf8")]));
+function adminGame(req, res, next) {
+  res.set("Cache-Control", "private, no-store");
+  webSession(req, res, err => {
+    if(err)return next(err);
+    if (!valid(req.session)) return res.status(403).json({error:"private"});
+    next();
+  });
+}
+app.use((req,res,next)=>{
+  let file;
+  try { file=path.posix.normalize(decodeURIComponent(req.path)); }
+  catch { return res.sendStatus(400); }
+  if (!/^\/Games(?:\/|$)/i.test(file)) return next();
+  res.set({"Referrer-Policy":"no-referrer","Cache-Control":"private, no-store","X-Robots-Tag":"noindex"});
+  if (/^\/Games\/(play|index)\.html$/i.test(file)) return res.sendStatus(404);
+  if (/^\/Games\/(?:jack(?:[-.].*)?|poker\.js|card-client\.js|table\.js|Blackjack|Poker)\/?$/i.test(file))
+    return adminGame(req,res,next);
+  next();
+});
+const rooms = require("./cruce-rooms").createService(path.join(root, "cruce.db"));
+const roomLimit = rateLimit({ windowMs: 60000, limit: 900 });
+const joinLimit = rateLimit({ windowMs: 60000, limit: 40 });
+app.post("/Games/Cruce/room", roomLimit, express.json({ limit: "36kb" }),
+  (req,res,next) => (req.body?.kind ?? "cruce") === "cruce" ? next() : adminGame(req,res,next),
+  (req, res, next) => ["create", "join", "avatar"].includes(req.body?.op) ? joinLimit(req,res,next) : next(),
+  async (req, res, next) => {
+    res.set("Cache-Control", "no-store");
+    if (!req.is("application/json") || req.get("Sec-Fetch-Site") === "cross-site")
+      return res.status(403).json({error:"invalid"});
+    if (req.body?.avatar != null) {
+      try { req.body.avatar = await require("./cruce-avatar")(req.body.avatar); }
+      catch { return res.status(400).json({error:"avatar"}); }
+    }
+    try { res.json(rooms.request(req.body)); }
+    catch (e) {
+      if (e.codeName) return res.status(400).json({error:e.codeName});
+      next(e);
+    }
+  });
+app.use(express.json({ limit: "2mb" }));
+app.get("/Games/Privacy",(req,res)=>res.type("html").send(require("./games-notice")(get("settings"),req.query.lang)));
+app.get(["/Games","/Games/Cruce","/Games/Blackjack","/Games/Poker","/Games/Jack"],(req,res,next)=>{
+  const lobby=/^\/Games\/?$/i.test(req.path);
+  const serve=()=>{
+    const admin=valid(req.session), settings=get("settings");
+    const escape=value=>String(value||"").replaceAll("&","&amp;").replaceAll('"',"&quot;").replaceAll("<","&lt;").replaceAll(">","&gt;");
+    let html=gameTemplates[lobby?"index":"play"];
+    if(!admin&&!lobby){
+      html=html.replace(/<option value="(?:holdem|bj|jack)">[^<]*<\/option>/g,"")
+        .replace(/<script src="(?:poker|jack|card-client)\.js"><\/script>/g,"")
+        .replace('src="table.js"','src="cruce-start.js"')
+        .replace('<link rel="stylesheet" href="jack.css">','');
+    }
+    res.type("html").send(html.replace("<html ",()=>'<html data-operator="'+escape(settings.name)+'" data-email="'+escape(settings.email)+'" data-owner="'+(admin?'yes':'no')+'" '));
+  };
+  if(req.session)return serve();
+  webSession(req,res,err=>err?next(err):serve());
+});
+app.use(express.static(path.join(__dirname, "public"), { index: false }));
+app.use(
+  "/admin",
+  (req, res, next) => {
+    res.set("Cache-Control", "no-store");
+    next();
+  },
+  express.static(path.join(__dirname, "admin")),
 );
+for (const file of ["quill.js", "quill.snow.css"])
+  app.get("/vendor/" + file, (_, res) =>
+    res.sendFile(path.join(__dirname, "node_modules/quill/dist", file)),
+  );
+app.use(webSession);
 app.use("/api", (req, res, next) => {
   res.set("Cache-Control", "no-store");
   if (req.method !== "GET")

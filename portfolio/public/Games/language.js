@@ -1,7 +1,7 @@
 const params=new URLSearchParams(location.search)
 const validLang=v=>['de','en','ro'].includes(v)?v:null
 let remembered
-try{remembered=localStorage.gamesLanguage}catch{}
+try{remembered=gameStorage.gamesLanguage}catch{}
 const locale=validLang(params.get('lang'))||validLang(remembered)||validLang(params.get('from'))||validLang(navigator.language.slice(0,2))||'en'
 const L=(ro,de,en)=>({ro,de,en})[locale]
 const paths={bj:'Blackjack',holdem:'Poker',cruce:'Cruce',jack:'Jack'}
@@ -16,7 +16,7 @@ picker.onchange=()=>{
  url.searchParams.set('lang',picker.value)
  location.replace(url)
 }
-try{localStorage.gamesLanguage=locale}catch{}
+try{gameStorage.gamesLanguage=locale}catch{}
 const outcome=msg=>{
  const labels={
  'Egalitate':L('Egalitate','Unentschieden','Push'),
