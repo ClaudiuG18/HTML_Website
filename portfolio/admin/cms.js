@@ -75,7 +75,6 @@ function login() {
   };
 }
 const pages = {
-  invites: ["Invitații ONYX", "M3 5h18v14H3z M3 5l9 8 9-8"],
   dashboard: ["Panou", "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"],
   projects: ["Proiecte", "M2 5h8l2 3h10v12H2z"],
   media: ["Imagini", "M3 3h18v18H3z M3 17l6-6 4 4 3-3 5 5 M15 7h1v1h-1z"],
@@ -135,7 +134,6 @@ function go(tab, force = false) {
       : "",
   );
   if (tab === "dashboard") dashboard();
-  if (tab === "invites") invitePanel();
   if (tab === "projects") projectList();
   if (tab === "media") library();
   if (tab === "security") securityPage();
@@ -543,61 +541,3 @@ refresh()
     login();
     if (e.status !== 401) handle(e);
   });
-
-async function invitePanel() {
-  const view = $("#view");
-  view.innerHTML = `<form class="panel">
-    <h2>Invită un prieten adult</h2>
-    <p>Un singur browser pentru toate cele patru jocuri. Durata începe la emitere. Trimite separat codul camerei. Limita totală rămâne de 10 camere.</p>
-    <label>Pseudonim pentru evidența ta<input name="alias" maxlength="32" required autocomplete="off" placeholder="Ex. Prieten 1"></label>
-    <label>Valabilitate<select name="days"><option value="1">24 de ore</option><option value="7" selected>7 zile</option><option value="30">30 de zile</option></select></label>
-    <label>Domeniul linkului<select name="domain"><option value="">${esc(location.host)}</option><option value="https://games.claudiu-ghise.de">games.claudiu-ghise.de (doar după configurare)</option></select></label>
-    <button class="primary">Generează invitație</button>
-    </form><div id="issued" aria-live="polite"></div><div class="panel" id="invites"></div>`;
-  const form = view.querySelector("form"), output = view.querySelector("#issued");
-  const list = view.querySelector("#invites");
-  const date = t => new Date(t).toLocaleString("ro-RO");
-  let version = 0;
-  async function refreshList() {
-    const current = ++version;
-    const rows = await api("onyx-invites");
-    if (current !== version || !view.isConnected) return;
-    list.innerHTML = `<h2>Invitații valabile · ${rows.length}/40</h2>` +
-      rows.map(r => `<div class="row"><strong>${esc(r.label)}</strong>
-        <span>${r.used ? "Activată la " + date(r.used) : "Neutilizată"} · Expiră la ${date(r.expires)}</span>
-        <button data-revoke="${r.id}">Revocă</button></div>`).join("");
-  }
-  form.onsubmit = async e => {
-    e.preventDefault();
-    const button = form.querySelector("button");
-    const data = new FormData(form);
-    const origin = data.get("domain") || location.origin;
-    button.disabled = true;
-    try {
-      const result = await api("onyx-invites", {op:"issue",label:data.get("alias").trim(),days:Number(data.get("days"))});
-      if (!view.isConnected) return;
-      output.dataset.id = result.id;
-      output.innerHTML = `<div class="panel"><h2>${esc(data.get("alias"))}</h2>
-        <p>Expiră la ${date(result.expires)}. Copiază acum linkul sau codul. După închidere nu mai poți recupera codul.</p>
-        <label>Link privat<input readonly value="${esc(origin)}/Games#invite=${esc(result.code)}"></label><button>Copiează linkul</button>
-        <label>Cod personal<input readonly value="${esc(result.code)}"></label><button>Copiează codul</button>
-        <button id="dismissInvite">Închide</button></div>`;
-      output.querySelectorAll("label + button").forEach(b => b.onclick = async () => {
-        const input = b.previousElementSibling.querySelector("input");
-        try { await navigator.clipboard.writeText(input.value); toast("Copiat"); }
-        catch { input.focus(); input.select(); toast("Copiază manual textul selectat."); }
-      });
-      output.querySelector("#dismissInvite").onclick = () => output.replaceChildren();
-      form.elements.alias.value = "";
-      await refreshList();
-    } finally { button.disabled = false; }
-  };
-  list.onclick = async e => {
-    const id = e.target.dataset.revoke;
-    if (!id || !confirm("Revoci invitația și închizi accesul acestui prieten?")) return;
-    await api("onyx-invites", {op:"revoke",id:Number(id)});
-    if (output.dataset.id === id) output.replaceChildren();
-    await refreshList();
-  };
-  await refreshList();
-}

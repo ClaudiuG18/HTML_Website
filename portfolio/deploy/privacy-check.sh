@@ -2,9 +2,8 @@
 # Read-only checks. Do not print log entries, cookies, tokens or user data.
 set -eu
 base=https://www.claudiu-ghise.de
-for path in /Games /Games/status /Games/access.js /Games/room-client.js /Games/Cruce '/Games/Privacy?lang=de' /impressum /privacy /Games/Blackjack /Games/Jack /Games/Poker /Games/play.html /Games/jack-win.mp3; do
+for path in /Games /Games/room-client.js /Games/Cruce '/Games/Privacy?lang=de' /impressum /privacy /Games/Blackjack /Games/Jack /Games/Poker /Games/play.html /Games/jack-win.mp3; do
  case "$path" in
- /Games/Cruce|/Games/status|/Games/room-client.js|/Games/Blackjack|/Games/Jack|/Games/Poker|/Games/jack-win.mp3) expected=403;;
  /Games/play.html) expected=404;;
  *) expected=200;;
  esac

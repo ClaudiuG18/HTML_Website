@@ -109,22 +109,10 @@ const webSession = session({
     },
   });
 
-// Access to the four games and their room API is independent of the room code.
+// Games are public. The room service authorizes seats with separate tokens.
 const gameDir = path.join(__dirname, "public", "Games");
-const gameTemplates = Object.fromEntries(["index", "play","access"].map(id =>
+const gameTemplates = Object.fromEntries(["index", "play"].map(id =>
   [id, fs.readFileSync(path.join(gameDir, id+".html"), "utf8")]));
-const invites=require("./game-invites")(path.join(root,"game-invites.db"));
-const guestKey=prod?"__Host-onyx":"onyx.local";
-const guestOptions={httpOnly:true,secure:prod,sameSite:"strict",path:"/"};
-const guestToken=req=>(req.get("cookie")||"").split(";").map(v=>v.trim())
-  .find(v=>v.startsWith(guestKey+"="))?.slice(guestKey.length+1);
-const redeemLimit=rateLimit({windowMs:60000,limit:12});
-function ownPost(req,res,next){
-  if(!req.is("application/json")||req.get("X-Onyx")!=="access"||
-     (req.get("Origin")&&req.get("Origin")!==req.protocol+"://"+req.get("host")))
-    return res.sendStatus(403);
-  next();
-}
 app.use((req,res,next)=>{
   let file;
   try { file=path.posix.normalize(decodeURIComponent(req.path)); }
@@ -132,38 +120,34 @@ app.use((req,res,next)=>{
   if(!/^\/Games(?:\/|$)/i.test(file))return next();
   res.set({"Referrer-Policy":"no-referrer","Cache-Control":"private, no-store","X-Robots-Tag":"noindex"});
   if(/^\/Games\/(play|index|access)\.html$/i.test(file))return res.sendStatus(404);
-  if(/^\/Games\/(Privacy\/?|privacy\.css|access\.js|access\.css|redeem|signout)$/i.test(file))return next();
-  const allowOrGate=()=>{
-    if(valid(req.session))return next();
-    if(invites.active(guestToken(req))){req.onyxGuest=true;return next()}
-    if(/^\/Games(?:\/(?:Cruce|Poker|Blackjack|Jack))?\/?$/i.test(file)&&req.method==="GET")
-      return res.status(/^\/Games\/?$/i.test(file)?200:403).type("html").send(gameTemplates.access);
-    return res.status(403).json({error:"private"});
-  };
-  if(!(req.get("cookie")||"").includes(prod?"__Host-cg=":"cg.local="))return allowOrGate();
-  webSession(req,res,err=>err?next(err):allowOrGate());
+  // Retire the browser cookie from the invitation-only version.
+  const key=prod?"__Host-onyx":"onyx.local";
+  if((req.get("cookie")||"").split(";").some(v=>v.trim().startsWith(key+"=")))
+    res.clearCookie(key,{path:"/",httpOnly:true,secure:prod,sameSite:"strict"});
+  next();
 });
-app.post("/Games/redeem",redeemLimit,ownPost,express.json({limit:"1kb"}),(req,res)=>{
-  if(invites.active(guestToken(req)))return res.status(409).json({error:"active"});
-  const result=invites.redeem(req.body?.code);
-  if(!result)return res.status(403).json({error:"invalid"});
-  res.cookie(guestKey,result.ticket,{...guestOptions,expires:new Date(result.expires)});
-  res.json({ok:true});
-});
-app.post("/Games/signout",ownPost,(req,res)=>{
-  invites.logout(guestToken(req));
-  res.clearCookie(guestKey,guestOptions).sendStatus(204);
-});
-app.get("/Games/status",(req,res)=>res.sendStatus(204));
 const rooms = require("./cruce-rooms").createService(path.join(root, "cruce.db"));
 const roomLimit = rateLimit({ windowMs: 60000, limit: 900 });
 const joinLimit = rateLimit({ windowMs: 60000, limit: 40 });
-app.post("/Games/Cruce/room", roomLimit, express.json({ limit: "36kb" }),
+const createLimit=rateLimit({windowMs:60000,limit:5,message:{error:"creationLimit"}});
+app.post("/Games/Cruce/room", roomLimit,
+  (req,res,next)=>{
+    if(!req.is("application/json") || req.get("Sec-Fetch-Site")==="cross-site" ||
+       (req.get("Origin") && req.get("Origin")!==req.protocol+"://"+req.get("host")))
+      return res.status(403).json({error:"invalid"});
+    next();
+  },
+  express.json({ limit: "36kb" }),
+  (req,res,next)=>{
+    // Self-declaration only. No date of birth or age profile is stored.
+    if(["create","join"].includes(req.body?.op) && req.get("X-Onyx-Adult")!=="yes")
+      return res.status(403).json({error:"age"});
+    if(req.body?.op==="create")return createLimit(req,res,next);
+    next();
+  },
   (req, res, next) => ["create", "join", "avatar"].includes(req.body?.op) ? joinLimit(req,res,next) : next(),
   async (req, res, next) => {
     res.set("Cache-Control", "no-store");
-    if (!req.is("application/json") || req.get("Sec-Fetch-Site") === "cross-site")
-      return res.status(403).json({error:"invalid"});
     if (req.body?.avatar != null) {
       try { req.body.avatar = await require("./cruce-avatar")(req.body.avatar); }
       catch { return res.status(400).json({error:"avatar"}); }
@@ -181,7 +165,7 @@ app.get(["/Games","/Games/Cruce","/Games/Blackjack","/Games/Poker","/Games/Jack"
   const settings=get("settings");
     const escape=value=>String(value||"").replaceAll("&","&amp;").replaceAll('"',"&quot;").replaceAll("<","&lt;").replaceAll(">","&gt;");
   const html=gameTemplates[lobby?"index":"play"];
-  res.type("html").send(html.replace("<html ",()=>'<html data-email="'+escape(settings.email)+'" data-guest="'+(req.onyxGuest?'yes':'no')+'" '));
+  res.type("html").send(html.replace("<html ",()=>'<html data-email="'+escape(settings.email)+'" '));
 });
 app.use(express.static(path.join(__dirname, "public"), { index: false }));
 app.use(
@@ -211,18 +195,6 @@ app.use("/api", (req, res, next) => {
 });
 const { routes, valid, auth } = require("./security");
 routes(app);
-// security.routes already protects /api. Keep auth explicit for this control panel.
-app.get("/api/onyx-invites",auth,(_,res)=>res.json(invites.list()));
-app.post("/api/onyx-invites",auth,(req,res)=>{
-  const {op,id,label,days}=req.body||{};
-  if(op==="revoke"){
-    if(!invites.revoke(id))return res.status(404).json({error:"Invitația nu mai este activă."});
-    return res.json({ok:true});
-  }
-  const created=op==="issue"&&invites.issue(label,days);
-  if(!created)return res.status(400).json({error:"Verifică eticheta, durata și limita de 40 de invitații."});
-  res.json(created);
-});
 app.post("/api/logout", (req, res) =>
   req.session.destroy(() => res.json({ ok: true })),
 );

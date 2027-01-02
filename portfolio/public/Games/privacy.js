@@ -27,40 +27,16 @@ const onyxPrivacy=(()=>{
   const reportLink=email?'mailto:'+encodeURIComponent(email).replace('%40','@')+'?subject=ONYX%20Report':'/impressum'
   legal.innerHTML='<small>'+warning+'</small>'+legalLink+infoLink+'<button type="button">'+manage+'</button><a id="onyxReport">'+report+'</a>'
   document.querySelector('#onyxReport').href=reportLink
-  if(location.hash?.startsWith('#invite=')){
-   history.replaceState(null,'',location.pathname+location.search)
-   alert(L('Ai deja acces. Invitația nu a fost folosită.','Du hast bereits Zugang. Die Einladung wurde nicht verwendet.','You already have access. The invitation was not used.'))
-  }
-  if(document.documentElement.dataset.guest==='yes'){
-   const leave=document.createElement('button')
-   leave.type='button'
-   leave.textContent=L('Încheie accesul','Zugang beenden','End access')
-   leave.onclick=async()=>{
-    if(!confirm(L('Închei accesul la toate jocurile? Vei avea nevoie de o invitație nouă.','Zugang zu allen Spielen beenden? Du brauchst danach eine neue Einladung.','End access to all games? You will need a new invitation.')))return
-    try{
-     const r=await fetch('/Games/signout',{method:'POST',headers:{'X-Onyx':'access','Content-Type':'application/json'},body:'{}'})
-     if(r.ok){location.replace('/Games?lang='+locale);return}
-    }catch{}
-    alert(L('Deconectarea a eșuat.','Abmeldung fehlgeschlagen.','Sign out failed.'))
-   }
-   legal.append(leave)
-   const checkAccess=async()=>{
-    if(document.hidden)return
-    try{
-     if((await fetch('/Games/status',{cache:'no-store'})).status===403)location.reload()
-    }catch{}
-   }
-   setInterval(checkAccess,60000)
-   document.addEventListener('visibilitychange',checkAccess)
-   window.addEventListener('pageshow',e=>{if(e.persisted)checkAccess()})
-  }
+  // Strip obsolete invitation fragments without discarding room links.
+  if(location.hash?.startsWith('#invite='))history.replaceState(null,'',location.pathname+location.search)
   function settings(enter){
    const d=document.createElement('dialog')
    d.className='onyxConsent'
    const option=L('Salvare opțională pe acest dispozitiv','Optional auf diesem Gerät speichern','Optional saving on this device')
    const note=L('Cu acordul tău, ONYX păstrează în browser profilul, fotografia, fisele, progresul și preferințele până la ștergere. Poți retrage acordul aici. Fără salvare, datele opționale se pierd la reîncărcare.','Mit deiner Einwilligung bleiben Profil, Foto, Chips, Spielstände und Einstellungen bis zum Löschen im Browser. Hier kannst du widerrufen. Ohne Speicherung gehen optionale Daten beim Neuladen verloren.','With your consent, your profile, photo, chips, progress and settings stay in this browser until deleted. Withdraw here at any time. Without saving, optional data is lost on reload.')
    const confirmAge=L('Confirm că am cel puțin 18 ani','Ich bin mindestens 18 Jahre alt','I am at least 18 years old')
-   d.innerHTML='<h2>ONYX · 18+</h2><p>'+warning+'</p><p>'+infoLink+' · '+legalLink+'</p>'+
+   const safety=L('Unele jocuri simulează un cazinou. Stabilește o limită de timp și ia pauze.','Einige Spiele simulieren ein Casino. Setze dir ein Zeitlimit und mache Pausen.','Some games simulate a casino. Set a time limit and take breaks.')
+   d.innerHTML='<h2>ONYX · 18+</h2><p>'+warning+' '+safety+'</p><p>'+infoLink+' · '+legalLink+'</p>'+
     (enter?'<label><input id="adultCheck" type="checkbox"> '+confirmAge+'</label>':'')+
     '<p><b>'+option+'</b></p><p>'+note+'</p>'+
     '<button id="temporary">'+L('Continuă fără salvare','Ohne Speichern fortfahren','Continue without saving')+'</button>'+
@@ -81,6 +57,7 @@ const onyxPrivacy=(()=>{
       for(const name of savedKeys.concat(key))localStorage.removeItem(name)
      }
     }catch{if(allow){status.textContent=error;return}}
+    adult=true
     try{sessionStorage.setItem(ageKey,'yes')}catch{}
     d.close()
     if(allow!==saving)return location.reload()
@@ -104,6 +81,6 @@ const onyxPrivacy=(()=>{
   if(adult)start()
   else settings(true)
  }
- return {mount,saving,memory}
+ return {mount,saving,memory,adultConfirmed:()=>adult}
 })()
 const gameStorage=onyxPrivacy.saving?localStorage:onyxPrivacy.memory

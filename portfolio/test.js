@@ -155,52 +155,47 @@ test("CMS and public pages", async (t) => {
       403,
     );
     await call("/api/login", { username: "admin", password: "incorrect" }, 401);
-    for (const route of ["Cruce","status","room-client.js","Blackjack","Poker","Jack","jack.js","poker.js","jack-win.mp3"]) {
-      await call("/Games/"+route,null,403,"GET",false);
-    }
     await call("/Games/play.html",null,404,"GET",false);
-    assert.match(await call("/Games",null,200,"GET",false),/inviteGate/);
-    await call("/Games/access.js",null,200,"GET",false);
-    await call("/api/onyx-invites",null,401,"GET",false);
-    for(const kind of ["cruce","bj","holdem"])
-      await call("/Games/Cruce/room",{kind,op:"create",name:"Test"},403,"POST",false);
     assert.match(await call("/Games/Privacy?lang=de"),/Datenschutz und Spielregeln/);
     await call("/api/login", { username: "admin", password: pass });
-    for(const route of ["Cruce","Blackjack","Poker","Jack"])
-      assert.match(await call("/Games/"+route),/data-guest="no"/);
     assert.equal((await call("/api/state")).projects.length, 5);
   });
-  await t.test("ONYX one-time access, guest isolation, multiplayer and revocation", async () => {
-    const {code,id}=await call("/api/onyx-invites",{op:"issue",label:"Prieten",days:7});
-    const post=(route,data,session="",origin=url)=>fetch(url+route,{
-      method:"POST",body:JSON.stringify(data),
-      headers:{cookie:session,origin,"Content-Type":"application/json","X-Onyx":"access"}
-    });
-    assert.equal((await post("/Games/redeem",{code},"","https://example.org")).status,403);
-    const activation=await post("/Games/redeem",{code});
-    assert.equal(activation.status,200);
-    const header=activation.headers.get("set-cookie");
-    assert.match(header,/HttpOnly/);
-    assert.match(header,/SameSite=Strict/i);
-    const guest=header.split(";")[0];
-    const visit=route=>fetch(url+route,{headers:{cookie:guest}});
-    assert.equal((await post("/Games/redeem",{code})).status,403);
-    assert.equal((await visit("/api/onyx-invites")).status,401);
-    const [item]=await call("/api/onyx-invites");
-    assert.ok(item.used && !("code" in item) && !("ticket" in item));
+  await t.test("ONYX public games without accounts or invitation cookies", async () => {
     for(const route of ["","/Cruce","/Blackjack","/Poker","/Jack"]){
-      const response=await visit("/Games"+route);
+      const response=await fetch(url+"/Games"+route);
       assert.equal(response.status,200);
-      assert.match(await response.text(),/data-guest="yes"/);
+      assert.equal(response.headers.get("set-cookie"),null);
+      const html=await response.text();
+      assert.match(html,/privacy[.]js/);
+      assert.match(html,route?/table[.]js/:/lobby[.]js/);
+      assert.doesNotMatch(html,/inviteGate|data-guest/);
     }
-    const room="/Games/Cruce/room";
-    const created=await post(room,{op:"create",name:"Guest"},guest);
-    assert.equal(created.status,200);
-    const seat=await created.json();
-    assert.equal((await post(room,{op:"leave",code:seat.code,token:seat.token},guest)).status,200);
-    await call("/api/onyx-invites",{op:"revoke",id});
-    assert.equal((await visit("/Games/status")).status,403);
-    assert.equal((await post(room,{op:"create",name:"Guest"},guest)).status,403);
+    const legacy=await fetch(url+"/Games",{headers:{cookie:"onyx.local=old"}});
+    assert.match(legacy.headers.get("set-cookie"),/onyx[.]local=;/);
+    for(const route of ["room-client.js","jack.js","poker.js","jack-win.mp3"]){
+      const r=await fetch(url+"/Games/"+route);
+      assert.equal(r.status,200);
+      await r.arrayBuffer();
+    }
+    const room=(data,adult="yes",origin=url)=>fetch(url+"/Games/Cruce/room",{
+      method:"POST",body:JSON.stringify(data),
+      headers:{origin,"Content-Type":"application/json","X-Onyx-Adult":adult}
+    });
+    const create={op:"create",name:"Guest"};
+    assert.equal((await room(create,"no")).status,403);
+    assert.equal((await room(create,"yes","https://example.org")).status,403);
+    for(const kind of ["cruce","bj","holdem","cruce","cruce"]){
+      const r=await room({...create,kind});
+      assert.equal(r.status,200);
+      const {code,token}=await r.json();
+      const join={op:"join",kind,code,name:"Guest2"};
+      assert.equal((await room(join,"no")).status,403);
+      const friend=await room(join);
+      assert.equal(friend.status,200);
+      assert.equal((await room({op:"leave",code,kind,token:(await friend.json()).token})).status,200);
+      assert.equal((await room({op:"leave",code,kind,token})).status,200);
+    }
+    assert.equal((await room(create)).status,429);
   });
   const upload = async (data, status = 200) => {
     const fd = new FormData();

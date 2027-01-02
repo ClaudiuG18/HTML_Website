@@ -15,6 +15,7 @@ const rooms=(()=>{
   name:L('Folosește 1–14 litere sau cifre.','Bitte 1–14 Buchstaben oder Zahlen eingeben.','Use 1–14 letters or numbers.'),
   duplicate:L('Numele este deja folosit.','Name bereits vergeben.','Name already taken.'),
   friends:L('Așteaptă cel puțin un prieten.','Warte auf einen Mitspieler.','Wait for a friend to join.'),
+  creationLimit:L('Ai atins limita de creare. Încearcă peste un minut.','Erstellungslimit erreicht. Versuche es in einer Minute erneut.','Creation limit reached. Try again in a minute.'),
   busy:L('Toate cele 10 camere sunt ocupate. Încearcă mai târziu sau joacă împotriva calculatorului.','Alle 10 Räume sind belegt. Versuche es später erneut oder spiele gegen den Computer.','All 10 rooms are in use. Try again later or play against the computer.'),
   network:L('Conexiune întreruptă. Reîncearcă.','Verbindung unterbrochen. Versuche es erneut.','Connection lost. Please retry.')
  }
@@ -122,12 +123,12 @@ const rooms=(()=>{
   if(el)el.textContent=message
  }
  // Keep the composer outside the table so a sync cannot erase a draft.
- let panel,after=0,unread=0
+ let panel,after=0,unread=0,muted=false
  const chatLabel=L('Chat','Chat','Chat')
  const chatButton=()=>btn('toggleChat',chatLabel+(unread?' ('+unread+')':''))
  function resetChat(){
   panel?.remove()
-  panel=null;after=unread=0
+  panel=null;after=unread=0;muted=false
  }
  function receive(messages){
   if(!messages?.length)return
@@ -136,7 +137,7 @@ const rooms=(()=>{
   for(const m of messages){
    if(m.id<=after)continue
    after=m.id
-   if(!log)continue
+   if(!log||muted)continue
    const row=document.createElement('div'),author=document.createElement('b')
    author.textContent=m.name
    const mine=m.name===view?.seats[view.me]?.name
@@ -157,6 +158,7 @@ const rooms=(()=>{
    box.setAttribute('aria-label',chatLabel)
    box.innerHTML='<div class="chatTop"><strong>'+L('Chatul camerei','Raumchat','Room chat')+'</strong>'+
     btn('closeChat',L('Închide','Schließen','Close'))+'</div>'+
+    btn('muteChat',L('Oprește mesajele','Nachrichten stummschalten','Mute messages'))+
     '<div role="log" aria-live="polite"></div><div role="status"></div>'+
     '<form><input maxlength="240" required autocomplete="off" aria-label="'+L('Mesaj','Nachricht','Message')+
     '" placeholder="'+L('Mesaj pentru toți…','Nachricht an alle…','Message everyone…')+'">'+
@@ -165,11 +167,20 @@ const rooms=(()=>{
    const input=box.querySelector('input'),status=box.querySelector('[role=status]'),form=box.querySelector('form')
    const close=()=>{box.hidden=true;$('#toggleChat')?.focus()}
    $('#closeChat').onclick=close
+   const mute=$('#muteChat')
+   mute.onclick=()=>{
+    muted=!muted
+    mute.textContent=muted?L('Reia mesajele','Nachrichten aktivieren','Unmute messages'):L('Oprește mesajele','Nachrichten stummschalten','Mute messages')
+    mute.setAttribute('aria-pressed',String(muted))
+    box.querySelector('[role=log]').replaceChildren()
+    input.disabled=muted
+    if(muted)close()
+   }
    box.onkeydown=e=>{if(e.key==='Escape')close()}
    form.onsubmit=async e=>{
     e.preventDefault()
     const text=input.value.trim(),button=form.querySelector('button')
-    if(!text||button.disabled||!session)return
+    if(muted||!text||button.disabled||!session)return
     button.disabled=true;status.textContent=''
     const request=new AbortController(),timeout=setTimeout(()=>request.abort(),8000)
     try{
@@ -195,7 +206,8 @@ const rooms=(()=>{
    unread=0;$('#toggleChat').textContent=chatLabel
    const log=panel.querySelector('[role=log]')
    log.scrollTop=log.scrollHeight
-   panel.querySelector('input').focus()
+   if(muted)$('#muteChat').focus()
+   else panel.querySelector('input').focus()
   }
  }
  function setup(code=''){
@@ -306,11 +318,11 @@ const rooms=(()=>{
   busy=op
   const limit=setTimeout(()=>request.abort(),8000)
   try{
-   const response=await fetch('/Games/Cruce/room',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:route,op,...session,after,rev:view?.rev,known:[...photos.keys()],...data}),signal:request.signal})
+   const response=await fetch('/Games/Cruce/room',{method:'POST',headers:{'Content-Type':'application/json','X-Onyx-Adult':onyxPrivacy.adultConfirmed()?'yes':'no'},body:JSON.stringify({kind:route,op,...session,after,rev:view?.rev,known:[...photos.keys()],...data}),signal:request.signal})
    const result=await response.json()
    if(controller!==request)return
    if(!response.ok){
-    if(result.error==='private'){location.reload();return}
+    if(result.error==='age'){location.reload();return}
     if(['session','missing'].includes(result.error)&&session){
      if(cards)wallet.release(route,session.token)
      session=null;view=null;storage(key,'');setup()

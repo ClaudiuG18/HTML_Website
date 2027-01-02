@@ -392,12 +392,15 @@ test('adult confirmation and optional storage are independent; deletion stays sc
   let starts=0,reloads=0
   const context={document:{querySelector,createElement:querySelector,documentElement:{dataset:{}},body:{append(){}}},window:{addEventListener(){}},location:{reload(){reloads++},replace(){}},localStorage,sessionStorage,confirm:()=>true,L:r=>r,locale:'ro',start:()=>starts++}
   vm.runInNewContext(src+'\nonyxPrivacy.mount(start)',context)
+  const confirmed=()=>vm.runInNewContext('onyxPrivacy.adultConfirmed()',context)
+  assert.equal(confirmed(),false)
   const button=els[save?'#persist':'#temporary']
   button.onclick()
   assert.equal(starts+reloads,0)
   els['#adultCheck'].checked=true
   button.onclick()
   assert.equal(starts+reloads,1)
+  assert.equal(confirmed(),true)
   assert.equal(sessionStorage.onyxAdult,'yes')
   assert.equal(localStorage.onyxSaveV1,save?'yes':undefined)
   els['#eraseOnyx'].onclick()
@@ -412,50 +415,7 @@ test('privacy notice renders all supported languages and escapes CMS contact fie
   const html=notice({name:'<test>',email:'contact@example.org'},lang)
   assert.match(html,new RegExp('lang="'+lang+'"'))
   assert.ok(html.includes('contact@example.org')&&!html.includes('<test>'))
+  assert.doesNotMatch(html,/Zugangscookie|access cookie|cookie necesar|invitația personală/i)
   assert.ok(html.includes('BayLDA')&&html.includes('TDDDG'))
  }
-})
-
-test('one-use invitations survive restart, expire from issue and can be revoked',t=>{
- const fs=require('node:fs'),path=require('node:path')
- const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'invite-'))
- const file=path.join(dir,'invites.db')
- let now=1000
- const open=()=>require('./game-invites')(file,()=>now)
- let service=open()
- t.after(()=>{service.close();fs.rmSync(dir,{recursive:true,force:true})})
- const first=service.issue('Ștefan',1)
- assert.equal(service.active(first.code),false)
- now+=86000000
- const guest=service.redeem(first.code)
- assert.equal(service.redeem(first.code),null)
- service.close()
- service=open()
- assert.ok(service.active(guest.ticket))
- assert.ok(!fs.readFileSync(file).includes(guest.ticket))
- now=first.expires
- assert.equal(service.active(guest.ticket),false)
- assert.deepEqual(service.list(),[])
- const second=service.issue('B',7)
- const active=service.redeem(second.code)
- assert.ok(service.revoke(second.id))
- assert.equal(service.active(active.ticket),false)
- const third=service.issue('C',30)
- const session=service.redeem(third.code)
- service.logout(session.ticket)
- assert.equal(service.active(session.ticket),false)
- assert.equal(service.redeem(third.code),null)
-})
-test('invitation validation, cap and unused code expiry',t=>{
- let now=10
- const service=require('./game-invites')(':memory:',()=>now)
- t.after(()=>service.close())
- assert.equal(service.issue('<script>',1),null)
- assert.equal(service.issue('A',2),null)
- const first=service.issue('A',1)
- for(let i=1;i<40;i++)assert.ok(service.issue('Guest '+i,7))
- assert.equal(service.issue('Full',1),null)
- now+=86400000
- assert.equal(service.redeem(first.code),null)
- assert.ok(service.issue('Free',1))
 })
