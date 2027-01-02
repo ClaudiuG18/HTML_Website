@@ -155,20 +155,52 @@ test("CMS and public pages", async (t) => {
       403,
     );
     await call("/api/login", { username: "admin", password: "incorrect" }, 401);
-    for (const route of ["Blackjack","Poker","Jack","jack.js","poker.js","jack-win.mp3"]) {
+    for (const route of ["Cruce","status","room-client.js","Blackjack","Poker","Jack","jack.js","poker.js","jack-win.mp3"]) {
       await call("/Games/"+route,null,403,"GET",false);
     }
     await call("/Games/play.html",null,404,"GET",false);
-    const crucePage=await call("/Games/Cruce",null,200,"GET",false);
-    assert.match(crucePage,/cruce-start\.js/);
-    assert.doesNotMatch(crucePage,/src="(?:poker|jack|table)\.js"/);
-    for(const kind of ["bj","holdem"])
+    assert.match(await call("/Games",null,200,"GET",false),/inviteGate/);
+    await call("/Games/access.js",null,200,"GET",false);
+    await call("/api/onyx-invites",null,401,"GET",false);
+    for(const kind of ["cruce","bj","holdem"])
       await call("/Games/Cruce/room",{kind,op:"create",name:"Test"},403,"POST",false);
     assert.match(await call("/Games/Privacy?lang=de"),/Datenschutz und Spielregeln/);
     await call("/api/login", { username: "admin", password: pass });
-    for(const route of ["Blackjack","Poker","Jack"])
-      assert.match(await call("/Games/"+route),/data-owner="yes"/);
+    for(const route of ["Cruce","Blackjack","Poker","Jack"])
+      assert.match(await call("/Games/"+route),/data-guest="no"/);
     assert.equal((await call("/api/state")).projects.length, 5);
+  });
+  await t.test("ONYX one-time access, guest isolation, multiplayer and revocation", async () => {
+    const {code,id}=await call("/api/onyx-invites",{op:"issue",label:"Prieten",days:7});
+    const post=(route,data,session="",origin=url)=>fetch(url+route,{
+      method:"POST",body:JSON.stringify(data),
+      headers:{cookie:session,origin,"Content-Type":"application/json","X-Onyx":"access"}
+    });
+    assert.equal((await post("/Games/redeem",{code},"","https://example.org")).status,403);
+    const activation=await post("/Games/redeem",{code});
+    assert.equal(activation.status,200);
+    const header=activation.headers.get("set-cookie");
+    assert.match(header,/HttpOnly/);
+    assert.match(header,/SameSite=Strict/i);
+    const guest=header.split(";")[0];
+    const visit=route=>fetch(url+route,{headers:{cookie:guest}});
+    assert.equal((await post("/Games/redeem",{code})).status,403);
+    assert.equal((await visit("/api/onyx-invites")).status,401);
+    const [item]=await call("/api/onyx-invites");
+    assert.ok(item.used && !("code" in item) && !("ticket" in item));
+    for(const route of ["","/Cruce","/Blackjack","/Poker","/Jack"]){
+      const response=await visit("/Games"+route);
+      assert.equal(response.status,200);
+      assert.match(await response.text(),/data-guest="yes"/);
+    }
+    const room="/Games/Cruce/room";
+    const created=await post(room,{op:"create",name:"Guest"},guest);
+    assert.equal(created.status,200);
+    const seat=await created.json();
+    assert.equal((await post(room,{op:"leave",code:seat.code,token:seat.token},guest)).status,200);
+    await call("/api/onyx-invites",{op:"revoke",id});
+    assert.equal((await visit("/Games/status")).status,403);
+    assert.equal((await post(room,{op:"create",name:"Guest"},guest)).status,403);
   });
   const upload = async (data, status = 200) => {
     const fd = new FormData();

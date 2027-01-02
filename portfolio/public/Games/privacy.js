@@ -27,6 +27,33 @@ const onyxPrivacy=(()=>{
   const reportLink=email?'mailto:'+encodeURIComponent(email).replace('%40','@')+'?subject=ONYX%20Report':'/impressum'
   legal.innerHTML='<small>'+warning+'</small>'+legalLink+infoLink+'<button type="button">'+manage+'</button><a id="onyxReport">'+report+'</a>'
   document.querySelector('#onyxReport').href=reportLink
+  if(location.hash?.startsWith('#invite=')){
+   history.replaceState(null,'',location.pathname+location.search)
+   alert(L('Ai deja acces. Invitația nu a fost folosită.','Du hast bereits Zugang. Die Einladung wurde nicht verwendet.','You already have access. The invitation was not used.'))
+  }
+  if(document.documentElement.dataset.guest==='yes'){
+   const leave=document.createElement('button')
+   leave.type='button'
+   leave.textContent=L('Încheie accesul','Zugang beenden','End access')
+   leave.onclick=async()=>{
+    if(!confirm(L('Închei accesul la toate jocurile? Vei avea nevoie de o invitație nouă.','Zugang zu allen Spielen beenden? Du brauchst danach eine neue Einladung.','End access to all games? You will need a new invitation.')))return
+    try{
+     const r=await fetch('/Games/signout',{method:'POST',headers:{'X-Onyx':'access','Content-Type':'application/json'},body:'{}'})
+     if(r.ok){location.replace('/Games?lang='+locale);return}
+    }catch{}
+    alert(L('Deconectarea a eșuat.','Abmeldung fehlgeschlagen.','Sign out failed.'))
+   }
+   legal.append(leave)
+   const checkAccess=async()=>{
+    if(document.hidden)return
+    try{
+     if((await fetch('/Games/status',{cache:'no-store'})).status===403)location.reload()
+    }catch{}
+   }
+   setInterval(checkAccess,60000)
+   document.addEventListener('visibilitychange',checkAccess)
+   window.addEventListener('pageshow',e=>{if(e.persisted)checkAccess()})
+  }
   function settings(enter){
    const d=document.createElement('dialog')
    d.className='onyxConsent'

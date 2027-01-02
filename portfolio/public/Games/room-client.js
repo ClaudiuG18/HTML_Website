@@ -310,6 +310,7 @@ const rooms=(()=>{
    const result=await response.json()
    if(controller!==request)return
    if(!response.ok){
+    if(result.error==='private'){location.reload();return}
     if(['session','missing'].includes(result.error)&&session){
      if(cards)wallet.release(route,session.token)
      session=null;view=null;storage(key,'');setup()

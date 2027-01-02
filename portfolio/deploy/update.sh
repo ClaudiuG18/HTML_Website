@@ -36,32 +36,14 @@ health(){
 games_health(){
  local url="http://127.0.0.1:$port"
  curl --max-time 4 -fsS "$url/" | grep -F 'href="/Games?' >/dev/null || return 1
- curl --max-time 4 -fsS "$url/Games" | grep -F 'lobby.js' >/dev/null || return 1
- curl --max-time 4 -fsS "$url/Games/Cruce" | grep -F 'cruce-start.js' >/dev/null || return 1
- for game in Blackjack Poker Jack jack.js poker.js; do
+ curl --max-time 4 -fsS "$url/Games" | grep -F 'id="inviteGate"' >/dev/null || return 1
+ curl --max-time 4 -fsS "$url/Games/Privacy?lang=de" >/dev/null || return 1
+ curl --max-time 4 -fsS "$url/Games/access.js" >/dev/null || return 1
+ local game
+ for game in Cruce Blackjack Poker Jack status room-client.js jack.js poker.js jack-win.mp3; do
    [[ $(curl --max-time 4 -sS -o /dev/null -w '%{http_code}' "$url/Games/$game") == 403 ]] || return 1
  done
- curl --max-time 4 -fsS "$url/Games/room-client.js" | grep -F 'pauseMatch' >/dev/null || return 1
- node - "$url/Games/Cruce/room" <<'NODE'
-const post=async data=>{
- const response=await fetch(process.argv[2],{
-  method:"POST",headers:{"Content-Type":"application/json"},
-  body:JSON.stringify(data),signal:AbortSignal.timeout(4000)
- })
- const result=await response.json()
- if(data.op==="create" && response.status===400 && result.error==="busy")return null
- if(!response.ok)throw Error("HTTP "+response.status)
- return result
-}
-;(async()=>{
- const room=await post({op:"create",name:"DeployCheck"})
- if(!room){console.log("Toate camerele sunt ocupate. API-ul a răspuns, testul de creare a fost omis.");return}
- const {code,token}=room
- if(!code||!token)throw Error("Camera de test nu a pornit")
- const result=await post({op:"leave",code,token})
- if(!result.left)throw Error("Camera de test nu s-a închis")
-})().catch(err=>{console.error(err.message);process.exitCode=1})
-NODE
+ [[ $(curl --max-time 4 -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d '{"op":"create","name":"Test"}' "$url/Games/Cruce/room") == 403 ]]
 }
 ready(){
  for i in {1..15}; do
@@ -121,7 +103,7 @@ done
 printf '%s\n' "$rev" > "$stage/.git-release"
 files=(admin public seed vendor node_modules package.json package-lock.json icons.json .git-release)
 for f in "$stage"/*.js; do files+=("${f##*/}"); done
-for f in server.js render.js cruce-rooms.js cruce-avatar.js public/Games/play.html public/Games/room-client.js public/Games/privacy.js public/Games/cruce-start.js; do
+for f in server.js game-invites.js public/Games/access.html public/Games/access.css public/Games/access.js render.js cruce-rooms.js cruce-avatar.js public/Games/play.html public/Games/room-client.js public/Games/privacy.js public/Games/cruce-start.js; do
  [[ -s "$stage/$f" ]] || die "Lipsește $f din versiunea Games."
 done
 for f in "${files[@]}"; do
